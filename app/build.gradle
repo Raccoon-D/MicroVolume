@@ -3,6 +3,6 @@ def buildNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
 android {
  namespace 'ua.microvolume'
  compileSdk 35
- defaultConfig { applicationId 'ua.microvolume'; minSdk 28; targetSdk 34; versionCode 100 + buildNumber; versionName "0.6.${buildNumber}" }
+ defaultConfig { applicationId 'ua.microvolume'; minSdk 28; targetSdk 34; versionCode 100 + buildNumber; versionName "0.7.${buildNumber}" }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
