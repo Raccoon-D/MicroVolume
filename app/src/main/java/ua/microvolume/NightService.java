@@ -10,6 +10,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.GradientDrawable.Orientation;
 import android.content.res.ColorStateList;
 import android.view.animation.PathInterpolator;
 import android.net.Uri;
@@ -85,6 +88,32 @@ public class NightService extends Service {
         GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});
         d.setCornerRadius(dp(radius));if(stroke!=0)d.setStroke(dp(1),stroke);return d;
     }
+    private GradientDrawable spectrum(int radius){
+        GradientDrawable d=new GradientDrawable(Orientation.LEFT_RIGHT,new int[]{0xff9b78f4,0xff8179f5,0xff70bdf4});
+        d.setCornerRadius(dp(radius));return d;
+    }
+    private Drawable softButton(boolean primary){
+        GradientDrawable edge=primary?spectrum(20):bg(0xff4a4956,0xff171922,20,0);
+        GradientDrawable inner=primary?bg(0xffb1a0ff,0xff819df7,18,0):bg(0xff30323d,0xff22242d,18,0xff3f424e);
+        LayerDrawable l=new LayerDrawable(new Drawable[]{edge,inner});
+        l.setLayerInset(1,dp(1),dp(1),dp(1),dp(2));
+        return new RippleDrawable(ColorStateList.valueOf(0x33ffffff),l,null);
+    }
+    private void styleSlider(SeekBar bar){
+        GradientDrawable base=bg(0xff11131b,0xff272b36,10,0xff3b4050);
+        ClipDrawable progress=new ClipDrawable(spectrum(10),Gravity.LEFT,ClipDrawable.HORIZONTAL);
+        LayerDrawable track=new LayerDrawable(new Drawable[]{base,progress});
+        track.setId(0,android.R.id.background);track.setId(1,android.R.id.progress);
+        for(int i=0;i<2;i++){track.setLayerHeight(i,dp(12));track.setLayerGravity(i,Gravity.FILL_HORIZONTAL|Gravity.CENTER_VERTICAL);}
+        bar.setProgressDrawable(track);
+        bar.setSplitTrack(false);
+        GradientDrawable ring=new GradientDrawable(Orientation.TL_BR,new int[]{0xffeff2ff,0xffa3b5ff});
+        ring.setShape(GradientDrawable.OVAL);ring.setSize(dp(24),dp(24));ring.setStroke(dp(1),0xffe1dcff);
+        GradientDrawable center=new GradientDrawable(Orientation.TL_BR,new int[]{0xffb8a6ff,0xff8bb9ff});
+        center.setShape(GradientDrawable.OVAL);
+        LayerDrawable thumb=new LayerDrawable(new Drawable[]{ring,center});thumb.setLayerInset(1,dp(5),dp(5),dp(5),dp(5));
+        bar.setThumb(thumb);bar.setThumbOffset(dp(12));bar.setPadding(dp(13),0,dp(13),0);
+    }
     private TextView text(String s,int size,int color,boolean bold){
         TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
         t.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",Typeface.NORMAL));return t;
@@ -96,48 +125,47 @@ public class NightService extends Service {
             try{
                 wm=getSystemService(WindowManager.class);
                 LinearLayout card=new LinearLayout(this);card.setOrientation(1);
-                LayerDrawable rim=new LayerDrawable(new Drawable[]{bg(0xffba80f4,0xff6e4693,27,0),bg(0xff34313b,0xff222028,25,0)});
+                LayerDrawable rim=new LayerDrawable(new Drawable[]{spectrum(29),bg(0xff2c2e39,0xff171922,27,0)});
                 rim.setLayerInset(1,dp(1.5f),dp(1.5f),dp(1.5f),dp(1.5f));
-                card.setBackground(rim);card.setPadding(dp(16),dp(14),dp(16),dp(14));card.setElevation(dp(12));
+                card.setBackground(rim);card.setPadding(dp(16),dp(14),dp(16),dp(15));card.setElevation(dp(15));card.setClipChildren(false);
                 LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);card.addView(header);
                 ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.antitiktok_icon);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 header.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));
                 LinearLayout heading=new LinearLayout(this);heading.setOrientation(1);
                 LinearLayout.LayoutParams headingParams=new LinearLayout.LayoutParams(0,-2,1);headingParams.leftMargin=dp(10);header.addView(heading,headingParams);
-                heading.addView(text("AntiTikTok",15,0xfff4eef9,true));
+                heading.addView(text("AntiTikTok",19,0xfff4f5ff,true));
                 TextView close=text("×",24,0xffc9bfd1,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Закрити");close.setClickable(true);
-                close.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33c18aff),bg(0xff393540,0xff26242c,19,0xff51495a),null));
+                close.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33c18aff),bg(0xff393c49,0xff22252e,22,0xff4a4d5c),null));
                 header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));
                 LinearLayout body=new LinearLayout(this);body.setOrientation(0);body.setGravity(Gravity.CENTER_VERTICAL);body.setPadding(dp(13),dp(10),dp(13),dp(10));
-                body.setBackground(bg(0xff201e26,0xff2c2933,18,0xff494052));
+                body.setBackground(bg(0xff171a23,0xff242733,21,0xff424555));
                 LinearLayout.LayoutParams bodyParams=new LinearLayout.LayoutParams(-1,-2);bodyParams.topMargin=dp(12);card.addView(body,bodyParams);
                 LinearLayout words=new LinearLayout(this);words.setOrientation(1);body.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-                words.addView(text("Гучність",16,0xfff6f1fb,true));
-                TextView number=text(p+"%",28,0xffdeb4ff,true);number.setGravity(Gravity.CENTER);number.setPadding(dp(8),0,0,0);
-                body.addView(number,new LinearLayout.LayoutParams(-2,dp(44)));
+                words.addView(text("Гучність",15,0xffd5d9eb,true));
+                TextView number=text(p+"%",36,0xffc7ceff,true);number.setFontFeatureSettings("tnum");number.setGravity(Gravity.CENTER);number.setPadding(dp(8),0,0,0);
+                body.addView(number,new LinearLayout.LayoutParams(-2,dp(54)));
                 final int[] chosen={p};
+                final boolean[] dragging={false};
                 final Runnable timeout=()->{if(popup==card)dismissAnimated();};
                 SeekBar levelSlider=new SeekBar(this);levelSlider.setMax(100);levelSlider.setProgress(p);
                 levelSlider.setContentDescription("Гучність від 0 до 100 відсотків");
-                levelSlider.setProgressTintList(ColorStateList.valueOf(0xffc18aff));
-                levelSlider.setProgressBackgroundTintList(ColorStateList.valueOf(0xff4d425b));
-                levelSlider.setThumbTintList(ColorStateList.valueOf(0xffdeb4ff));
-                levelSlider.setPadding(dp(8),0,dp(8),0);
-                LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(44));sp.topMargin=dp(4);card.addView(levelSlider,sp);
+                styleSlider(levelSlider);
+                levelSlider.setProgress(p);
+                LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(48));sp.topMargin=dp(4);card.addView(levelSlider,sp);
                 levelSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
                     @Override public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
                         chosen[0]=value;number.setText(value+"%");
-                        if(fromUser){h.removeCallbacks(timeout);h.postDelayed(timeout,20000);}
+                        if(fromUser){h.removeCallbacks(timeout);if(!dragging[0])h.postDelayed(timeout,20000);}
                     }
-                    @Override public void onStartTrackingTouch(SeekBar bar){h.removeCallbacks(timeout);}
-                    @Override public void onStopTrackingTouch(SeekBar bar){h.removeCallbacks(timeout);h.postDelayed(timeout,20000);}
+                    @Override public void onStartTrackingTouch(SeekBar bar){dragging[0]=true;h.removeCallbacks(timeout);number.animate().scaleX(1.06f).scaleY(1.06f).setDuration(130).start();}
+                    @Override public void onStopTrackingTouch(SeekBar bar){dragging[0]=false;number.animate().scaleX(1).scaleY(1).setDuration(180).start();h.removeCallbacks(timeout);h.postDelayed(timeout,20000);}
                 });
                 LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(0);
                 LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.topMargin=dp(12);card.addView(buttons,bp);
-                TextView later=text("Не зараз",14,0xffddd5e4,true),yes=text("Приглушити",14,0xff22152e,true);
+                TextView later=text("Не зараз",14,0xffddd5e4,true),yes=text("Приглушити",14,0xff141a2d,true);
                 for(TextView v:new TextView[]{later,yes}){v.setGravity(Gravity.CENTER);v.setPadding(dp(6),dp(8),dp(6),dp(8));v.setClickable(true);v.setFocusable(true);}
-                later.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33c18aff),bg(0xff3b3742,0xff292630,19,0xff53485d),null));
-                yes.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),bg(0xffe3b6ff,0xffae76e8,19,0xffe8c6ff),null));
+                later.setBackground(softButton(false));later.setElevation(dp(3));
+                yes.setBackground(softButton(true));yes.setElevation(dp(4));
                 buttons.addView(later,new LinearLayout.LayoutParams(0,dp(48),1));
                 LinearLayout.LayoutParams yp=new LinearLayout.LayoutParams(0,dp(48),1.25f);yp.leftMargin=dp(9);buttons.addView(yes,yp);
                 close.setOnClickListener(v->dismissAnimated());
