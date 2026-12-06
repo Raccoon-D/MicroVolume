@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
         modes.setOnCheckedChangeListener((g,id) -> { if(VolumeService.active) apply(); });
         Switch reverse = new Switch(this); reverse.setText("Поміняти місцями канали"); root.addView(reverse); reverse.setOnCheckedChangeListener((v,c) -> { swapped=c; if(VolumeService.active) apply(); });
         root.addView(button("Увімкнути / застосувати", this::apply));
-        root.addView(button("Вимкнути та відновити звук", () -> { stopService(new Intent(this,VolumeService.class)); slider.setProgress(100); modes.check(101); }));
+        root.addView(button("Вимкнути та відновити звук", () -> { VolumeService.active = false; stopService(new Intent(this,VolumeService.class)); slider.setProgress(100); modes.check(101); }));
         root.addView(button("Системні налаштування моноаудіо", () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
         status = text(VolumeService.status,16); root.addView(status);
         root.addView(text("Постав штатну гучність на перший рівень і перевір звук у відео. 100% = без додаткового приглушення. Канали можуть не відповідати фізичним динамікам. Системний ефект може не працювати або зачепити інші звуки; вимикай його після тесту, особливо перед будильником.",14));
