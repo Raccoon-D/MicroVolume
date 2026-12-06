@@ -17,8 +17,11 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-controlled audio attenuation while other media apps play" />
         </service>
         <service android:name=".NightService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled local night media reminder with visible notification" />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled local TikTok audio reminder with visible notification" />
         </service>
+        <receiver android:name=".WatchRestartReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
+        </receiver>
         <service android:name=".Updater$CheckJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
         <provider android:name=".Updater$ApkProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true" />
     </application>
