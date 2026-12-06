@@ -6,7 +6,6 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.*;
-import android.net.Uri;
 import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
@@ -37,11 +36,11 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this); scroll.setBackgroundColor(0xff14161c);
         LinearLayout root = new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(22),dp(22),dp(22),dp(22)); scroll.addView(root); setContentView(scroll);
         root.addView(text("MicroVolume", 32));
-        String version = "0.4";
+        String version = "0.5";
         try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException ignored) {}
         root.addView(text("Тестова версія · " + version, 14));
         root.addView(button("Перевірити оновлення ↓", updater::manual));
-        root.addView(button("Налаштувати автооновлення", updater::settings));
+        root.addView(text("Автооновлення увімкнено", 12));
         root.addView(text("Додаткова гучність", 20)); value = text(percent + "%", 46); value.setGravity(Gravity.CENTER); root.addView(value);
         slider = new SeekBar(this); slider.setMax(100); slider.setProgress(percent); root.addView(slider);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
