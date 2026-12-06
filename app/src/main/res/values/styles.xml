@@ -1,0 +1,11 @@
+<resources>
+    <style name="MicroVolumeTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#C18AFF</item>
+        <item name="android:windowBackground">#18171E</item>
+        <item name="android:statusBarColor">#18171E</item>
+        <item name="android:navigationBarColor">#18171E</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorBackground">#24232C</item>
+    </style>
+</resources>
