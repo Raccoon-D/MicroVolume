@@ -42,7 +42,7 @@ jobs:
           name: MicroVolume-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-      - name: Publish APK to private test release
+      - name: Publish APK to public test release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,7 +50,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk MicroVolume.apk
           if gh release view microvolume-test >/dev/null 2>&1; then
             gh release upload microvolume-test MicroVolume.apk --clobber
-            gh release edit microvolume-test --title "MicroVolume 0.4.${GITHUB_RUN_NUMBER}" --notes "Test APK from build ${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA})."
+            gh release edit microvolume-test --title "MicroVolume 0.5.${GITHUB_RUN_NUMBER}" --notes "Test APK from build ${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA})."
           else
-            gh release create microvolume-test MicroVolume.apk --target "$GITHUB_SHA" --prerelease --title "MicroVolume 0.4.${GITHUB_RUN_NUMBER}" --notes "Test APK from build ${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA})."
+            gh release create microvolume-test MicroVolume.apk --target "$GITHUB_SHA" --prerelease --title "MicroVolume 0.5.${GITHUB_RUN_NUMBER}" --notes "Test APK from build ${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA})."
           fi
