@@ -14,6 +14,8 @@ public class VolumeService extends Service {
     private DynamicsProcessing effect;
     private LoudnessEnhancer loudness;
     private Equalizer equalizer;
+    private short[] originalBands;
+    private boolean originalEqEnabled;
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public int onStartCommand(Intent i, int flags, int id) {
         if (i == null || STOP.equals(i.getAction())) { stopSelf(); return START_NOT_STICKY; }
@@ -75,6 +77,9 @@ public class VolumeService extends Service {
         try {
             equalizer = new Equalizer(0, 0);
             if (!equalizer.hasControl() || equalizer.getNumberOfBands() < 1) throw new IllegalStateException("Немає контролю або смуг");
+            originalEqEnabled = equalizer.getEnabled();
+            originalBands = new short[equalizer.getNumberOfBands()];
+            for (short b = 0; b < originalBands.length; b++) originalBands[b] = equalizer.getBandLevel(b);
             short[] range = equalizer.getBandLevelRange();
             short mb = (short)Math.max(range[0], Math.min(0, Math.round(gain * 100)));
             for (short b = 0; b < equalizer.getNumberOfBands(); b++) equalizer.setBandLevel(b, mb);
@@ -100,9 +105,13 @@ public class VolumeService extends Service {
             loudness = null;
         }
         if (equalizer != null) {
-            try { if (equalizer.hasControl()) equalizer.setEnabled(false); } catch (RuntimeException ignored) {}
+            try { if (equalizer.hasControl() && originalBands != null) {
+                for (short b = 0; b < originalBands.length; b++) equalizer.setBandLevel(b, originalBands[b]);
+                equalizer.setEnabled(originalEqEnabled);
+            } } catch (RuntimeException ignored) {}
             try { equalizer.release(); } catch (RuntimeException ignored) {}
             equalizer = null;
+            originalBands = null;
         }
         active = false;
     }
