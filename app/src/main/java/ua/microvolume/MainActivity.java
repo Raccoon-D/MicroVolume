@@ -20,12 +20,12 @@ public class MainActivity extends Activity {
     private Updater updater;
     private LinearLayout root, pages, nav;
     private final TextView[] tabs=new TextView[3];
-    private TextView protection, protectionDetail, statusDetail;
+    private TextView protection, protectionDetail, statusDetail, activateButton;
     private ToggleView toggle;
     private Dial dial;
     private SeekBar slider;
     private int percent=15, page=1;
-    private boolean updating, dragging;
+    private boolean updating, dragging, manualRequested;
     private final Runnable monitor=new Runnable(){public void run(){refresh();handler.postDelayed(this,600);}};
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private GradientDrawable gradient(int a,int b,float radius,int stroke){
@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},5);
     }
     private void show(int which){
-        page=which;pages.removeAllViews();dial=null;slider=null;protection=null;protectionDetail=null;toggle=null;statusDetail=null;
+        page=which;pages.removeAllViews();dial=null;slider=null;protection=null;protectionDetail=null;toggle=null;statusDetail=null;activateButton=null;
         for(int i=0;i<3;i++)tabs[i].setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),i==which?spectrum(22):soft(22,false),null));
         if(which==1)home();else if(which==0)audio();else settings();
         refresh();
@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar){dragging=true;dial.animate().scaleX(1.025f).scaleY(1.025f).setDuration(130).start();}
             public void onStopTrackingTouch(SeekBar bar){dragging=false;dial.animate().scaleX(1).scaleY(1).setDuration(180).start();saveLevel();}
         });
+        activateButton=button("Активувати",true,this::toggleManual);activateButton.setTextSize(17);add(pages,activateButton,54,12);
         LinearLayout card=panel(pages);LinearLayout line=row();add(card,line,-2,0);
         Shield shield=new Shield();line.addView(shield,new LinearLayout.LayoutParams(dp(47),dp(49)));
         LinearLayout words=column();weight(line,words,-2,11);
@@ -119,6 +120,7 @@ public class MainActivity extends Activity {
         if(next)ensureWatcher();else{NightService.cancelBoundary(this);stopService(new Intent(this,NightService.class));}refresh();
     }
     private void refresh(){
+        if(manualRequested&&(VolumeService.active||VolumeService.status.startsWith("Недоступно"))){manualRequested=false;if(!VolumeService.active)Toast.makeText(this,"Телефон не підтримує цей спосіб приглушення",Toast.LENGTH_LONG).show();}
         if(!dragging&&page==1){int saved=prefs.getInt("percent",15);if(saved!=percent)change(saved,false);}
         if(protection!=null){
             boolean on=enabled();
@@ -126,12 +128,17 @@ public class MainActivity extends Activity {
             protectionDetail.setText("22:09 – 07:00");
             toggle.setOn(on);toggle.setContentDescription(on?"Вимкнути розклад":"Увімкнути розклад");
         }
-        if(statusDetail!=null)statusDetail.setText(VolumeService.active?"Приглушення активне":"Стандартний звук");
+        if(activateButton!=null){
+            String title=VolumeService.active?"Деактивувати":"Активувати";
+            if(!title.contentEquals(activateButton.getText())){activateButton.setText(title);activateButton.setContentDescription(title+" ручне приглушення");activateButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),VolumeService.active?soft(22,true):spectrum(22),null));}
+        }
+        if(statusDetail!=null)statusDetail.setText(VolumeService.active?"Ручне приглушення активне":NightService.running&&NightService.quiet?NightService.status:"Стандартний звук");
     }
     private int channel(){
-        int id=prefs.getInt("speaker",101);boolean swap=prefs.getBoolean("swap",false);return id==102?(swap?2:1):id==103?(swap?1:2):0;
+        int id=prefs.getInt("speaker",101);boolean swap=prefs.getBoolean("swap",false);return id==102?(swap?1:2):id==103?(swap?2:1):0;
     }
-    private void apply(){try{startForegroundService(new Intent(this,VolumeService.class).putExtra("percent",percent).putExtra("channel",channel()));}catch(RuntimeException e){Toast.makeText(this,"Не вдалося приглушити",Toast.LENGTH_SHORT).show();}}
+    private void toggleManual(){if(VolumeService.active){stopService(new Intent(this,VolumeService.class));}else{prefs.edit().putInt("percent",percent).apply();apply();}refresh();}
+    private void apply(){try{manualRequested=true;startForegroundService(new Intent(this,VolumeService.class).putExtra("percent",percent).putExtra("channel",channel()));}catch(RuntimeException e){manualRequested=false;Toast.makeText(this,"Не вдалося приглушити",Toast.LENGTH_SHORT).show();}}
     private void audio(){
         LinearLayout c=panel(pages);add(c,label("Керування звуком",21,TEXT,true),-2,0);
         statusDetail=label("",14,MUTED,false);add(c,statusDetail,-2,10);
