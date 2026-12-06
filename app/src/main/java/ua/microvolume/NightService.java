@@ -90,8 +90,7 @@ public class NightService extends Service {
         t.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",Typeface.NORMAL));return t;
     }
     private void offer(){
-        int level=Math.max(1,Math.min(100,getSharedPreferences("ui",MODE_PRIVATE).getInt("percent",15)));
-        if(level==100)level=15;
+        int level=Math.max(0,Math.min(100,getSharedPreferences("ui",MODE_PRIVATE).getInt("percent",15)));
         final int p=level;
         if(Settings.canDrawOverlays(this)){
             try{
@@ -106,7 +105,6 @@ public class NightService extends Service {
                 LinearLayout heading=new LinearLayout(this);heading.setOrientation(1);
                 LinearLayout.LayoutParams headingParams=new LinearLayout.LayoutParams(0,-2,1);headingParams.leftMargin=dp(10);header.addView(heading,headingParams);
                 heading.addView(text("AntiTikTok",15,0xfff4eef9,true));
-                heading.addView(text("НІЧНИЙ РЕЖИМ  ·  22:00–07:00",10,0xffc69be8,true));
                 TextView close=text("×",24,0xffc9bfd1,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Закрити");close.setClickable(true);
                 close.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33c18aff),bg(0xff393540,0xff26242c,19,0xff51495a),null));
                 header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));
@@ -114,10 +112,26 @@ public class NightService extends Service {
                 body.setBackground(bg(0xff201e26,0xff2c2933,18,0xff494052));
                 LinearLayout.LayoutParams bodyParams=new LinearLayout.LayoutParams(-1,-2);bodyParams.topMargin=dp(12);card.addView(body,bodyParams);
                 LinearLayout words=new LinearLayout(this);words.setOrientation(1);body.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-                words.addView(text("Тихіше цієї ночі?",18,0xfff6f1fb,true));
-                TextView desc=text("TikTok відкрито. Приглушити медіа?",12,0xffc4bacd,false);desc.setPadding(0,dp(4),0,0);words.addView(desc);
+                words.addView(text("Гучність",16,0xfff6f1fb,true));
                 TextView number=text(p+"%",28,0xffdeb4ff,true);number.setGravity(Gravity.CENTER);number.setPadding(dp(8),0,0,0);
-                body.addView(number,new LinearLayout.LayoutParams(-2,dp(55)));
+                body.addView(number,new LinearLayout.LayoutParams(-2,dp(44)));
+                final int[] chosen={p};
+                final Runnable timeout=()->{if(popup==card)dismissAnimated();};
+                SeekBar levelSlider=new SeekBar(this);levelSlider.setMax(100);levelSlider.setProgress(p);
+                levelSlider.setContentDescription("Гучність від 0 до 100 відсотків");
+                levelSlider.setProgressTintList(ColorStateList.valueOf(0xffc18aff));
+                levelSlider.setProgressBackgroundTintList(ColorStateList.valueOf(0xff4d425b));
+                levelSlider.setThumbTintList(ColorStateList.valueOf(0xffdeb4ff));
+                levelSlider.setPadding(dp(8),0,dp(8),0);
+                LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(44));sp.topMargin=dp(4);card.addView(levelSlider,sp);
+                levelSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                    @Override public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
+                        chosen[0]=value;number.setText(value+"%");
+                        if(fromUser){h.removeCallbacks(timeout);h.postDelayed(timeout,20000);}
+                    }
+                    @Override public void onStartTrackingTouch(SeekBar bar){h.removeCallbacks(timeout);}
+                    @Override public void onStopTrackingTouch(SeekBar bar){h.removeCallbacks(timeout);h.postDelayed(timeout,20000);}
+                });
                 LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(0);
                 LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.topMargin=dp(12);card.addView(buttons,bp);
                 TextView later=text("Не зараз",14,0xffddd5e4,true),yes=text("Приглушити",14,0xff22152e,true);
@@ -128,7 +142,7 @@ public class NightService extends Service {
                 LinearLayout.LayoutParams yp=new LinearLayout.LayoutParams(0,dp(48),1.25f);yp.leftMargin=dp(9);buttons.addView(yes,yp);
                 close.setOnClickListener(v->dismissAnimated());
                 later.setOnClickListener(v->dismissAnimated());
-                yes.setOnClickListener(v->{v.setEnabled(false);try{startForegroundService(volume(p));}catch(RuntimeException ex){Toast.makeText(this,"Відкрий AntiTikTok для приглушення",Toast.LENGTH_LONG).show();}dismissAnimated();});
+                yes.setOnClickListener(v->{v.setEnabled(false);try{startForegroundService(volume(chosen[0]));getSharedPreferences("ui",MODE_PRIVATE).edit().putInt("percent",chosen[0]).apply();}catch(RuntimeException ex){Toast.makeText(this,"Відкрий AntiTikTok для приглушення",Toast.LENGTH_LONG).show();}dismissAnimated();});
                 int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(24),dp(420));
                 WindowManager.LayoutParams w=new WindowManager.LayoutParams(width,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT);
                 w.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;w.y=dp(36);
@@ -136,13 +150,13 @@ public class NightService extends Service {
                 wm.addView(card,w);popup=card;
                 card.animate().alpha(1).translationY(0).scaleX(1).scaleY(1).setDuration(380).setInterpolator(new PathInterpolator(.18f,.85f,.28f,1f)).start();
                 number.setAlpha(0);number.setTranslationY(dp(8));number.animate().alpha(1).translationY(0).setStartDelay(110).setDuration(240).start();
-                h.postDelayed(()->{if(popup==card)dismissAnimated();},20000);return;
+                h.postDelayed(timeout,20000);return;
             }catch(RuntimeException e){dismiss();}
         }
         NotificationManager nm=getSystemService(NotificationManager.class);
         PendingIntent open=PendingIntent.getActivity(this,83,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent apply=PendingIntent.getForegroundService(this,84,volume(p),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        nm.notify(PROMPT,new Notification.Builder(this,"night_prompt").setSmallIcon(android.R.drawable.ic_lock_silent_mode_off).setContentTitle("Тихіше цієї ночі?").setContentText("Приглушити TikTok до "+p+"%").setContentIntent(open).setAutoCancel(true).setTimeoutAfter(20000).addAction(android.R.drawable.ic_media_pause,"Приглушити",apply).build());
+        nm.notify(PROMPT,new Notification.Builder(this,"night_prompt").setSmallIcon(android.R.drawable.ic_lock_silent_mode_off).setContentTitle("AntiTikTok").setContentText("Приглушити TikTok до "+p+"%").setContentIntent(open).setAutoCancel(true).setTimeoutAfter(20000).addAction(android.R.drawable.ic_media_pause,"Приглушити",apply).build());
     }
     private Intent volume(int p){return new Intent(this,VolumeService.class).putExtra("percent",p).putExtra("channel",0);}
     private void dismissAnimated(){View v=popup;if(v==null)return;v.animate().alpha(0).translationY(-dp(26)).scaleX(.96f).scaleY(.96f).setDuration(220).setInterpolator(new DecelerateInterpolator()).withEndAction(()->{if(popup==v)dismiss();}).start();}
