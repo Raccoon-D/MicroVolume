@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(0xff14161c); getWindow().setNavigationBarColor(0xff14161c);
         ScrollView scroll = new ScrollView(this); scroll.setBackgroundColor(0xff14161c);
         LinearLayout root = new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(22),dp(22),dp(22),dp(22)); scroll.addView(root); setContentView(scroll);
-        root.addView(text("MicroVolume", 32)); root.addView(text("Тестова версія · 0.1", 14));
+        root.addView(text("MicroVolume", 32)); root.addView(text("Тестова версія · 0.2", 14));
         root.addView(text("Додаткова гучність", 20)); value = text(percent + "%", 46); value.setGravity(Gravity.CENTER); root.addView(value);
         slider = new SeekBar(this); slider.setMax(100); slider.setProgress(percent); root.addView(slider);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
