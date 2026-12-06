@@ -20,7 +20,8 @@ public class MainActivity extends Activity {
     private Updater updater;
     private LinearLayout root, pages, nav;
     private final TextView[] tabs=new TextView[3];
-    private TextView protection, protectionDetail, statusDetail, toggle;
+    private TextView protection, protectionDetail, statusDetail;
+    private ToggleView toggle;
     private Dial dial;
     private SeekBar slider;
     private int percent=15, page=1;
@@ -78,7 +79,7 @@ public class MainActivity extends Activity {
         pages.setAlpha(.4f);pages.animate().alpha(1).setDuration(180).start();
     }
     private void home(){
-        dial=new Dial();add(pages,dial,255,10);
+        dial=new Dial();dial.setContentDescription("Гучність "+percent+" відсотків");add(pages,dial,255,10);
         LinearLayout controls=row();add(pages,controls,55,2);
         TextView minus=button("−",false,()->change(Math.max(0,percent-1),true));minus.setTextSize(26);minus.setContentDescription("Зменшити на 1 відсоток");
         controls.addView(minus,new LinearLayout.LayoutParams(dp(45),dp(45)));
@@ -87,7 +88,7 @@ public class MainActivity extends Activity {
         TextView plus=button("+",false,()->change(Math.min(100,percent+1),true));plus.setTextSize(25);plus.setContentDescription("Збільшити на 1 відсоток");
         controls.addView(plus,new LinearLayout.LayoutParams(dp(45),dp(45)));
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar bar,int p,boolean user){if(user)change(p,false);}
+            public void onProgressChanged(SeekBar bar,int p,boolean user){if(user)change(p,!dragging);}
             public void onStartTrackingTouch(SeekBar bar){dragging=true;dial.animate().scaleX(1.025f).scaleY(1.025f).setDuration(130).start();}
             public void onStopTrackingTouch(SeekBar bar){dragging=false;dial.animate().scaleX(1).scaleY(1).setDuration(180).start();saveLevel();}
         });
@@ -95,7 +96,7 @@ public class MainActivity extends Activity {
         Shield shield=new Shield();line.addView(shield,new LinearLayout.LayoutParams(dp(47),dp(49)));
         LinearLayout words=column();weight(line,words,-2,11);
         protection=label("",17,TEXT,true);add(words,protection,-2,0);protectionDetail=label("",12,MUTED,false);add(words,protectionDetail,-2,5);
-        toggle=button("○",false,this::toggleProtection);toggle.setContentDescription("Увімкнути або вимкнути контроль TikTok");line.addView(toggle,new LinearLayout.LayoutParams(dp(60),dp(40)));
+        toggle=new ToggleView();toggle.setClickable(true);toggle.setFocusable(true);toggle.setOnClickListener(v->toggleProtection());line.addView(toggle,new LinearLayout.LayoutParams(dp(62),dp(44)));
         View waves=new Waves();LinearLayout.LayoutParams wave=new LinearLayout.LayoutParams(-1,0,1);wave.topMargin=dp(20);waves.setMinimumHeight(dp(80));pages.addView(waves,wave);
     }
     private void styleSlider(SeekBar bar){
@@ -124,7 +125,7 @@ public class MainActivity extends Activity {
             boolean perm=NightService.permitted(this),on=NightService.running;
             protection.setText(on?"Захист увімкнено":!perm?"Потрібен дозвіл":enabled()?"Запуск контролю":"Захист вимкнено");
             protectionDetail.setText(on?"Постійний контроль TikTok":!perm?"Натисни, щоб дозволити доступ":"Пропозиція при відкритті TikTok");
-            toggle.setText(on?"●":"○");toggle.setBackground(on?spectrum(22):soft(22,false));toggle.setContentDescription(on?"Вимкнути контроль TikTok":"Увімкнути контроль TikTok");
+            toggle.setOn(on);toggle.setContentDescription(on?"Вимкнути контроль TikTok":"Увімкнути контроль TikTok");
         }
         if(statusDetail!=null)statusDetail.setText(VolumeService.active?"Приглушення активне":"Стандартний звук");
     }
@@ -151,6 +152,17 @@ public class MainActivity extends Activity {
         add(c,button("Перевірити оновлення",false,updater::manual),52,10);
         add(c,label("Контроль TikTok працює весь день, якщо надано дозвіл. Вікно пропонує приглушення, не змінює звук без підтвердження. Ефект вимикається після хвилини з вимкненим екраном.",13,MUTED,false),-2,16);
         add(c,label("Дані про відкриття програм обробляються локально.",12,MUTED,false),-2,12);
+    }
+    private final class ToggleView extends View {
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);boolean on;float position=0;android.animation.ValueAnimator animation;
+        ToggleView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        void setOn(boolean next){if(next==on)return;on=next;if(animation!=null)animation.cancel();animation=android.animation.ValueAnimator.ofFloat(position,on?1f:0f);animation.setDuration(220);animation.setInterpolator(new DecelerateInterpolator());animation.addUpdateListener(a->{position=(float)a.getAnimatedValue();invalidate();});animation.start();}
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(info);info.setClassName("android.widget.Switch");info.setCheckable(true);info.setChecked(on);}
+        protected void onDraw(Canvas c){float w=getWidth(),h=getHeight(),top=dp(6),bottom=h-dp(6),r=(bottom-top)/2f;
+            paint.setColor(0xff151923);paint.setShadowLayer(dp(4),0,dp(2),0xff10131b);c.drawRoundRect(dp(2),top,w-dp(2),bottom,r,r,paint);paint.clearShadowLayer();
+            if(position>0){paint.setAlpha(Math.round(255*position));paint.setShader(new LinearGradient(0,bottom,w,top,BLUE,PINK,Shader.TileMode.CLAMP));c.drawRoundRect(dp(2),top,w-dp(2),bottom,r,r,paint);paint.setShader(null);paint.setAlpha(255);}
+            float x=dp(2)+r+position*(w-dp(4)-2*r),y=h/2f;paint.setShader(new LinearGradient(x-r,y-r,x+r,y+r,0xfffefbff,0xffc7cce0,Shader.TileMode.CLAMP));paint.setShadowLayer(dp(3),0,dp(1),0xff1a1c2a);c.drawCircle(x,y,r-dp(3),paint);paint.clearShadowLayer();paint.setShader(null);
+        }
     }
     private final class Dial extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final RectF arc=new RectF();
