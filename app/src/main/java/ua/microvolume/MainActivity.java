@@ -10,7 +10,6 @@ import android.graphics.drawable.*;
 import android.os.*;
 import android.provider.Settings;
 import android.view.*;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.*;
 
 public class MainActivity extends Activity {
@@ -79,7 +78,7 @@ public class MainActivity extends Activity {
         int ch=id==102?(swapped?2:1):id==103?(swapped?1:2):0;
         Intent i=new Intent(this,VolumeService.class).putExtra("percent",percent).putExtra("channel",ch);
         try { startForegroundService(i); }
-        catch(RuntimeException e){status.setText("Не вдалося запустити: "+e.getMessage());}
+        catch(RuntimeException e){status.setText("Не вдалося запустити: "+e.getMessage()); status.setTextColor(0xffffb4b4);}
     }
     private void refreshStatus() {
         String now=VolumeService.status;
@@ -213,7 +212,7 @@ public class MainActivity extends Activity {
             p.setShader(new RadialGradient(cx,cy,r,new int[]{0xff292632,0xff211f29,0xff17161d},null,Shader.TileMode.CLAMP));
             c.drawCircle(cx,cy,r-dp(9),p); p.setShader(null);
             p.setColor(0xff121118); p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(10));p.setStrokeCap(Paint.Cap.ROUND);
-            arc.set(cx-r,cy-r,cx+r,cy+r);c.drawArc(140,260,false,p);
+            arc.set(cx-r,cy-r,cx+r,cy+r);c.drawArc(arc,140,260,false,p);
             float sweep=260f*percent/100f;
             if(sweep>0){
                 p.setStrokeWidth(dp(7));p.setColor(PURPLE);p.setShadowLayer(dp(9),0,0,0xffad67ff);
