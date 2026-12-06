@@ -131,13 +131,14 @@ public class MainActivity extends Activity {
         root.setClipChildren(false); root.setClipToPadding(false); scroll.addView(root); setContentView(scroll);
 
         LinearLayout header=row(); add(root,header,-2,0);
-        LinearLayout brand=stack(); weighted(header,brand,-2,0);
-        brand.addView(label("MICRO / AUDIO",10,PURPLE,true));
-        brand.addView(label("MicroVolume",29,TEXT,true));
+        ImageView logo=new ImageView(this); logo.setImageResource(R.drawable.antitiktok_icon); logo.setContentDescription("AntiTikTok"); header.addView(logo,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        LinearLayout brand=stack(); weighted(header,brand,-2,9);
+        brand.addView(label("NIGHT / AUDIO",10,PURPLE,true));
+        brand.addView(label("AntiTikTok",25,TEXT,true));
         TextView update=control("↻",false,updater::manual); update.setTextSize(24); update.setContentDescription("Перевірити оновлення");
         header.addView(update,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        String version="0.6"; try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(PackageManager.NameNotFoundException ignored){}
-        TextView subtitle=label("Версія "+version+"  ·  Автооновлення",11,MUTED,false); add(root,subtitle,-2,4);
+        String version="0.7"; try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(PackageManager.NameNotFoundException ignored){}
+        TextView subtitle=label("Версія "+version+"  ·  Не заебуй Олега в ночі",11,MUTED,false); add(root,subtitle,-2,4);
 
         LinearLayout volume=panel(root);
         LinearLayout title=row(); add(volume,title,-2,0);
