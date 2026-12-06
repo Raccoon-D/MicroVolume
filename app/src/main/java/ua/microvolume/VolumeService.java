@@ -35,7 +35,7 @@ public class VolumeService extends Service {
         try {
             if (effect == null) {
                 release();
-                effect = new DynamicsProcessing(0, 0);
+                effect = new DynamicsProcessing(0, 0, null);
             }
             stage = "перевірка контролю";
             if (!effect.hasControl()) throw new IllegalStateException("Ефект зайнятий системою");
