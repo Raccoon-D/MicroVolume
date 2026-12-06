@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.antitiktok_icon);logo.setContentDescription("AntiTikTok");header.addView(logo,new LinearLayout.LayoutParams(dp(59),dp(59)));
         LinearLayout brand=column();weight(header,brand,-2,12);brand.addView(label("AntiTikTok",27,TEXT,true));add(brand,label("Незаебуй Олега",13,MUTED,false),-2,5);
         TextView update=button("↻",false,updater::manual);update.setTextSize(24);update.setContentDescription("Перевірити оновлення");header.addView(update,new LinearLayout.LayoutParams(dp(46),dp(46)));
-        String version="0.9";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
+        String version="0.10";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
         TextView versionText=label("Версія "+version,10,MUTED,false);add(root,versionText,-2,7);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         pages=column();pages.setPadding(0,dp(4),0,dp(10));scroll.addView(pages);
@@ -108,24 +108,23 @@ public class MainActivity extends Activity {
         GradientDrawable knob=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xffffffff,0xffd9c9f7});knob.setShape(GradientDrawable.OVAL);knob.setSize(dp(28),dp(28));knob.setStroke(dp(1),0xffeee6ff);bar.setThumb(knob);bar.setThumbOffset(dp(14));
     }
     private void change(int p,boolean commit){percent=Math.max(0,Math.min(100,p));if(slider!=null&&slider.getProgress()!=percent)slider.setProgress(percent);if(dial!=null){dial.invalidate();dial.setContentDescription("Гучність "+percent+" відсотків");}if(commit)saveLevel();}
-    private void saveLevel(){prefs.edit().putInt("percent",percent).apply();if(VolumeService.active)apply();}
-    private boolean enabled(){return prefs.getBoolean("watch_enabled",true);}
+    private void saveLevel(){prefs.edit().putInt("percent",percent).apply();if(VolumeService.active)apply();if(enabled())NightService.signal(this);}
+    private boolean enabled(){return NightService.enabled(this);}
     private void ensureWatcher(){
-        if(enabled()&&NightService.permitted(this)&&!NightService.running){try{startForegroundService(new Intent(this,NightService.class));}catch(RuntimeException ignored){}}
+        if(enabled()&&!NightService.running){try{startForegroundService(new Intent(this,NightService.class));}catch(RuntimeException ignored){}}
     }
-    private void usageSettings(){startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));}
+    private void exactSettings(){if(Build.VERSION.SDK_INT>=31&&!NightService.exactAllowed(this)){try{startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,android.net.Uri.parse("package:"+getPackageName())));}catch(RuntimeException e){Toast.makeText(this,"Дозвіл недоступний",Toast.LENGTH_SHORT).show();}}else Toast.makeText(this,"Точний розклад дозволено",Toast.LENGTH_SHORT).show();}
     private void toggleProtection(){
-        if(!NightService.permitted(this)){prefs.edit().putBoolean("watch_enabled",true).apply();usageSettings();return;}
-        boolean next=!enabled();prefs.edit().putBoolean("watch_enabled",next).apply();
-        if(next)ensureWatcher();else stopService(new Intent(this,NightService.class));refresh();
+        boolean next=!enabled();prefs.edit().putBoolean("quiet_schedule_enabled",next).apply();
+        if(next)ensureWatcher();else{NightService.cancelBoundary(this);stopService(new Intent(this,NightService.class));}refresh();
     }
     private void refresh(){
         if(!dragging&&page==1){int saved=prefs.getInt("percent",15);if(saved!=percent)change(saved,false);}
         if(protection!=null){
-            boolean perm=NightService.permitted(this),on=NightService.running;
-            protection.setText(on?"Захист увімкнено":!perm?"Потрібен дозвіл":enabled()?"Запуск контролю":"Захист вимкнено");
-            protectionDetail.setText(on?"Постійний контроль TikTok":!perm?"Натисни, щоб дозволити доступ":"Пропозиція при відкритті TikTok");
-            toggle.setOn(on);toggle.setContentDescription(on?"Вимкнути контроль TikTok":"Увімкнути контроль TikTok");
+            boolean on=enabled();
+            protection.setText(!on?"Розклад вимкнено":NightService.running&&NightService.quiet?"Тихий звук активний":"Тихий звук за розкладом");
+            protectionDetail.setText("22:09 – 07:00");
+            toggle.setOn(on);toggle.setContentDescription(on?"Вимкнути розклад":"Увімкнути розклад");
         }
         if(statusDetail!=null)statusDetail.setText(VolumeService.active?"Приглушення активне":"Стандартний звук");
     }
@@ -147,11 +146,10 @@ public class MainActivity extends Activity {
     }
     private void settings(){
         LinearLayout c=panel(pages);add(c,label("Налаштування",21,TEXT,true),-2,0);
-        add(c,button("Доступ до статистики використання",false,this::usageSettings),52,14);
-        add(c,button("Дозволити спливаюче вікно",false,()->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:"+getPackageName())))),52,10);
+        add(c,button("Дозволити точний розклад",false,this::exactSettings),52,14);
         add(c,button("Перевірити оновлення",false,updater::manual),52,10);
-        add(c,label("Контроль TikTok працює весь день, якщо надано дозвіл. Вікно пропонує приглушення, не змінює звук без підтвердження. Ефект вимикається після хвилини з вимкненим екраном.",13,MUTED,false),-2,16);
-        add(c,label("Дані про відкриття програм обробляються локально.",12,MUTED,false),-2,12);
+        add(c,label("Щодня з 22:09 до 07:00 обмежується системна гучність медіа. Вранці попередній рівень відновлюється, якщо його не змінено вручну. Будильники, дзвінки та сповіщення не змінюються.",13,MUTED,false),-2,16);
+        add(c,label("Без дозволу на точні будильники та при обмеженнях батареї розклад може спрацьовувати із затримкою. Рівень медіа округлюється до системних кроків.",12,MUTED,false),-2,12);
     }
     private final class ToggleView extends View {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);boolean on;float position=0;android.animation.ValueAnimator animation;
@@ -186,7 +184,7 @@ public class MainActivity extends Activity {
             float y=cy-dp(38);Path speaker=new Path();speaker.moveTo(cx-dp(16),y-dp(6));speaker.lineTo(cx-dp(9),y-dp(6));speaker.lineTo(cx+dp(2),y-dp(14));speaker.lineTo(cx+dp(2),y+dp(14));speaker.lineTo(cx-dp(9),y+dp(6));speaker.lineTo(cx-dp(16),y+dp(6));speaker.close();c.drawPath(speaker,p);
             c.drawArc(cx-dp(1),y-dp(10),cx+dp(14),y+dp(10),-65,130,false,p);c.drawArc(cx-dp(3),y-dp(17),cx+dp(24),y+dp(17),-65,130,false,p);
             p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setColor(TEXT);p.setTextSize(dp(49));c.drawText(percent+"%",cx,cy+dp(15),p);
-            p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(dp(12));p.setColor(MUTED);c.drawText("рівень гучності",cx,cy+dp(35),p);c.drawText("для TikTok",cx,cy+dp(51),p);
+            p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(dp(12));p.setColor(MUTED);c.drawText("рівень гучності",cx,cy+dp(35),p);c.drawText("нічний ліміт медіа",cx,cy+dp(51),p);
         }
     }
     private final class Shield extends View {
