@@ -4,5 +4,14 @@ android {
  namespace 'ua.microvolume'
  compileSdk 35
  defaultConfig { applicationId 'ua.microvolume'; minSdk 28; targetSdk 34; versionCode 100 + buildNumber; versionName "0.7.${buildNumber}" }
+ signingConfigs {
+  debug {
+   storeFile file(System.getenv("MICROVOLUME_SIGNING_FILE") ?: new File(System.getProperty("user.home"), ".android/debug.keystore").absolutePath)
+   storePassword "android"
+   keyAlias "androiddebugkey"
+   keyPassword "android"
+  }
+ }
+ buildTypes { debug { signingConfig signingConfigs.debug } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
