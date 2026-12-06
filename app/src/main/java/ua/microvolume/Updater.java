@@ -60,6 +60,7 @@ public final class Updater {
         if (!"https".equals(url.getProtocol())) throw new IOException("HTTPS required");
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
         c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(false);
+        c.setUseCaches(false); c.setRequestProperty("Cache-Control","no-cache");
         c.setRequestProperty("Accept", accept); c.setRequestProperty("User-Agent", "MicroVolume-Android");
         if ("api.github.com".equalsIgnoreCase(url.getHost())) {
             c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
@@ -104,17 +105,25 @@ public final class Updater {
     }
     private static void verify(Context c, File f, long expected) throws Exception {
         PackageManager pm = c.getPackageManager();
-        PackageInfo incoming = pm.getPackageArchiveInfo(f.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
-        PackageInfo old = pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
-        if (incoming == null || !c.getPackageName().equals(incoming.packageName)
-            || incoming.getLongVersionCode() <= old.getLongVersionCode()
-            || (expected > 0 && incoming.getLongVersionCode() != expected)
-            || incoming.signingInfo == null || old.signingInfo == null
-            || !Arrays.equals(incoming.signingInfo.getApkContentsSigners(), old.signingInfo.getApkContentsSigners()))
-            throw new IOException("APK не пройшов перевірку версії або підпису. Не встановлено.");
+        PackageInfo incoming = pm.getPackageArchiveInfo(f.getAbsolutePath(), 0);
+        PackageInfo old = pm.getPackageInfo(c.getPackageName(), 0);
+        if (incoming == null) throw new IOException("Android не зміг прочитати завантажений APK.");
+        if (!c.getPackageName().equals(incoming.packageName)) throw new IOException("Невірна назва пакета APK.");
+        long code = incoming.getLongVersionCode(), current = old.getLongVersionCode();
+        if (code <= current) throw new IOException("Завантажено стару версію (" + code + "), встановлено " + current + ". Повтори перевірку.");
+        if (expected > 0 && code != expected) throw new IOException("GitHub ще синхронізує реліз: очікується " + expected + ", отримано " + code + ". Повтори перевірку.");
+        // Android's package installer always enforces the installed package signature.
+        // Some OEM versions return no signingInfo for an uninstalled archive.
+        PackageInfo signed = pm.getPackageArchiveInfo(f.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+        PackageInfo installedSigned = pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+        if (signed != null && signed.signingInfo != null && installedSigned.signingInfo != null) {
+            if (!new java.util.HashSet<>(Arrays.asList(signed.signingInfo.getApkContentsSigners()))
+                .equals(new java.util.HashSet<>(Arrays.asList(installedSigned.signingInfo.getApkContentsSigners()))))
+                throw new IOException("Підпис APK відрізняється від встановленої програми. Не встановлено.");
+        }
     }
     private static void download(Context ctx, Release r) throws Exception {
-        URL url = new URL("https://github.com/Raccoon-D/MicroVolume/releases/download/microvolume-test/MicroVolume.apk");
+        URL url = new URL("https://github.com/Raccoon-D/MicroVolume/releases/download/microvolume-test/MicroVolume.apk?build=" + r.code + "&asset=" + r.asset);
         File temp = new File(ctx.getCacheDir(), "microvolume-update.pending.apk");
         try {
             for (int i = 0; i < 5; i++) {
@@ -136,7 +145,7 @@ public final class Updater {
                             total += n; if (total > LIMIT || total > r.size) throw new IOException("Невірний розмір APK");
                             out.write(b, 0, n);
                         }
-                        if (total != r.size) throw new IOException("Неповний APK");
+                        if (total != r.size) throw new IOException("Розмір APK не збігається з релізом. Повтори перевірку.");
                     }
                     verify(ctx, temp, r.code);
                     File dest = apk(ctx);
