@@ -3,7 +3,7 @@ def buildNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
 android {
  namespace 'ua.microvolume'
  compileSdk 35
- defaultConfig { applicationId 'ua.microvolume'; minSdk 28; targetSdk 34; versionCode 100 + buildNumber; versionName "0.8.${buildNumber}" }
+ defaultConfig { applicationId 'ua.microvolume'; minSdk 28; targetSdk 34; versionCode 100 + buildNumber; versionName "0.9.${buildNumber}" }
  signingConfigs {
   debug {
    storeFile file(System.getenv("MICROVOLUME_SIGNING_FILE") ?: new File(System.getProperty("user.home"), ".android/debug.keystore").absolutePath)
