@@ -196,7 +196,7 @@ public final class Updater {
                     prompted = r.code;
                     dialogOpen = true;
                     AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("Доступне оновлення " + r.version)
-                        .setMessage("Завантажити нову версію MicroVolume? Після завантаження Android попросить підтвердити встановлення.")
+                        .setMessage("Завантажити нову версію AntiTikTok? Після завантаження Android попросить підтвердити встановлення.")
                         .setPositiveButton("Оновити", (d,w) -> fetch(r))
                         .setNegativeButton("Пізніше", null).create();
                     dialog.setOnDismissListener(d -> dialogOpen = false);
@@ -218,7 +218,7 @@ public final class Updater {
         new Thread(() -> {
             try {
                 download(activity, r);
-                activity.runOnUiThread(() -> { running = false; if (!activity.isDestroyed()) { p.dismiss(); if (resumed) install(); else toast("APK готовий. Відкрий MicroVolume та натисни Оновити."); } });
+                activity.runOnUiThread(() -> { running = false; if (!activity.isDestroyed()) { p.dismiss(); if (resumed) install(); else toast("APK готовий. Відкрий AntiTikTok та натисни Оновити."); } });
             } catch (Exception e) {
                 activity.runOnUiThread(() -> { running = false; if (!activity.isDestroyed()) { p.dismiss(); toast(e instanceof IOException ? e.getMessage() : "Не вдалося завантажити оновлення"); } });
             }
@@ -229,7 +229,7 @@ public final class Updater {
             verify(activity, apk(activity), -1);
             if (!activity.getPackageManager().canRequestPackageInstalls()) {
                 new AlertDialog.Builder(activity).setTitle("Дозвіл Android")
-                    .setMessage("Android потребує дозволу на встановлення оновлення з MicroVolume. Можна не надавати його і встановлювати APK вручну через GitHub.")
+                    .setMessage("Android потребує дозволу на встановлення оновлення з AntiTikTok. Можна не надавати його і встановлювати APK вручну через GitHub.")
                     .setPositiveButton("Відкрити налаштування", (d,w) -> {
                         try { installPending = true; activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.getPackageName()))); }
                         catch (ActivityNotFoundException ex) { installPending = false; toast("Відкрий APK через GitHub"); }
@@ -248,11 +248,11 @@ public final class Updater {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (!nm.areNotificationsEnabled()) return;
-        nm.createNotificationChannel(new NotificationChannel("updates","Оновлення MicroVolume",NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new NotificationChannel("updates","Оновлення AntiTikTok",NotificationManager.IMPORTANCE_DEFAULT));
         Intent i = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, JOB, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         nm.notify(NOTIFICATION,new Notification.Builder(c,"updates").setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("MicroVolume " + r.version).setContentText("Доступне оновлення. Натисни, щоб встановити.")
+            .setContentTitle("AntiTikTok " + r.version).setContentText("Доступне оновлення. Натисни, щоб встановити.")
             .setContentIntent(pi).setAutoCancel(true).build());
         prefs(c).edit().putLong("notified",r.code).apply();
     }
