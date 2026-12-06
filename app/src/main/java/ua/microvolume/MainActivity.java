@@ -13,9 +13,10 @@ import android.view.*;
 import android.widget.*;
 
 public class MainActivity extends Activity {
-    private static final int BG=0xff18171e, PANEL=0xff24232c, INK=0xff14131a, TEXT=0xfff4f1fa, MUTED=0xffb3aabd, PURPLE=0xffc18aff, EDGE=0xff3c3648;
+    private static final int BG=0xff28262d, PANEL=0xff2b2932, INK=0xff201e26, TEXT=0xfff4f1fa, MUTED=0xffbdb3c7, PURPLE=0xffc18aff, EDGE=0xff514958;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private TextView status, live, action, reset;
+    private TextView live, action, reset, nightState;
+    private boolean applyRequested;
     private SeekBar slider;
     private Dial dial;
     private RadioGroup modes;
@@ -43,10 +44,17 @@ public class MainActivity extends Activity {
         GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{top,bottom});
         d.setCornerRadius(dp(radius)); if(stroke!=0)d.setStroke(dp(1),stroke); return d;
     }
+    private Drawable softSurface(boolean selected, int radius) {
+        GradientDrawable outer=gradient(0xff48454f,0xff17161b,radius,selected?0xff9363c2:0xff39363f);
+        GradientDrawable inner=selected?gradient(0xff38313f,0xff2b2535,radius-3,PURPLE):gradient(0xff36343d,0xff292730,radius-3,0);
+        LayerDrawable layers=new LayerDrawable(new Drawable[]{outer,inner});
+        layers.setLayerInset(1,dp(2),dp(2),dp(3),dp(4));return layers;
+    }
     private void pressStyle(View v, boolean selected) {
-        Drawable fill = selected ? gradient(0xff3b2752,0xff2b2039,16,PURPLE) : gradient(0xff302e39,0xff22212a,16,EDGE);
+        Drawable fill = softSurface(selected,20);
         v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33c18aff),fill,shape(Color.WHITE,16,0)));
-        v.setElevation(dp(selected?3:2));
+        v.setElevation(dp(selected?5:4));
+        v.setTranslationZ(dp(1));
     }
     private TextView label(String s,int size,int color,boolean bold) {
         TextView t=new TextView(this); t.setText(s); t.setTextColor(color); t.setTextSize(size);
@@ -64,37 +72,40 @@ public class MainActivity extends Activity {
     }
     private LinearLayout panel(LinearLayout root) {
         LinearLayout p=stack(); p.setPadding(dp(16),dp(16),dp(16),dp(16));
-        p.setBackground(gradient(0xff2b2933,PANEL,24,0xff664b83)); p.setElevation(dp(5)); add(root,p,-2,16); return p;
+        GradientDrawable rim=gradient(0xffd8a1ff,0xff8054aa,26,0); GradientDrawable body=gradient(0xff35323b,PANEL,24,0xff51445f);
+        LayerDrawable layers=new LayerDrawable(new Drawable[]{rim,body});layers.setLayerInset(1,dp(1.6f),dp(1.6f),dp(1.6f),dp(1.6f));
+        p.setBackground(layers); p.setPadding(dp(16),dp(16),dp(16),dp(16));p.setElevation(dp(7));add(root,p,-2,16);return p;
     }
     private TextView control(String title,boolean selected,Runnable fn) {
         TextView t=label(title,14,selected?PURPLE:TEXT,true);
         t.setGravity(Gravity.CENTER); t.setMinHeight(dp(46)); t.setPadding(dp(8),dp(8),dp(8),dp(8));
         t.setClickable(true); t.setFocusable(true); pressStyle(t,selected);
-        t.setOnClickListener(v -> fn.run());
+        t.setOnClickListener(v -> {v.animate().scaleX(.97f).scaleY(.97f).setDuration(75).withEndAction(()->v.animate().scaleX(1f).scaleY(1f).setDuration(150).start()).start();fn.run();});
         return t;
     }
     private void apply() {
         int id=modes.getCheckedRadioButtonId();
         int ch=id==102?(swapped?2:1):id==103?(swapped?1:2):0;
         Intent i=new Intent(this,VolumeService.class).putExtra("percent",percent).putExtra("channel",ch);
-        try { startForegroundService(i); }
-        catch(RuntimeException e){status.setText("Не вдалося запустити: "+e.getMessage()); status.setTextColor(0xffffb4b4);}
+        try { applyRequested=true; startForegroundService(i); }
+        catch(RuntimeException e){applyRequested=false;Toast.makeText(this,"Не вдалося приглушити звук",Toast.LENGTH_LONG).show();}
     }
     private void refreshStatus() {
         String now=VolumeService.status;
         boolean active=VolumeService.active;
         if(!now.equals(previousStatus)) {
-            status.setText(now);
-            status.setTextColor(now.startsWith("Недоступно")?0xffffb4b4:MUTED);
+            if(applyRequested && now.startsWith("Недоступно")) Toast.makeText(this,"Телефон не підтримує цей спосіб приглушення",Toast.LENGTH_LONG).show();
+            applyRequested=false;
             previousStatus=now;
         }
         if(active!=previousActive || live.length()==0) {
             live.setText(active?"●  АКТИВНО":"○  НЕАКТИВНО");
             live.setTextColor(active?0xffce9bff:MUTED);
             live.setBackground(shape(active?0xff372544:INK,20,active?PURPLE:EDGE));
-            action.setText(active?"Застосувати зміни":"Увімкнути ефект");
+            action.setText(active?"Застосувати зміни":"Приглушити звук");
             previousActive=active;
         }
+        if(nightState!=null){String ns=NightService.running?"●  УВІМКНЕНО":"○  ВИМКНЕНО";if(!ns.contentEquals(nightState.getText())){nightState.setText(ns);nightState.setTextColor(NightService.running?PURPLE:MUTED);}}
     }
     private void refreshLevels() {
         dial.invalidate();
@@ -137,7 +148,7 @@ public class MainActivity extends Activity {
         brand.addView(label("AntiTikTok",25,TEXT,true));
         TextView update=control("↻",false,updater::manual); update.setTextSize(24); update.setContentDescription("Перевірити оновлення");
         header.addView(update,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        String version="0.7"; try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(PackageManager.NameNotFoundException ignored){}
+        String version="0.8"; try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(PackageManager.NameNotFoundException ignored){}
         TextView subtitle=label("Версія "+version+"  ·  Не заебуй Олега в ночі",11,MUTED,false); add(root,subtitle,-2,4);
 
         LinearLayout volume=panel(root);
@@ -145,7 +156,7 @@ public class MainActivity extends Activity {
         weighted(title,label("Гучність",20,TEXT,true),-2,0);
         live=label("",10,PURPLE,true); live.setGravity(Gravity.CENTER); live.setPadding(dp(10),dp(6),dp(10),dp(6)); title.addView(live);
         add(volume,label("Точне приглушення медіа",12,MUTED,false),-2,4);
-        dial=new Dial(); add(volume,dial,214,2);
+        dial=new Dial(); add(volume,dial,180,2);
         slider=new SeekBar(this); slider.setMax(100); slider.setProgress(percent);
         slider.setContentDescription("Додаткова гучність");
         slider.setProgressTintList(ColorStateList.valueOf(PURPLE)); slider.setProgressBackgroundTintList(ColorStateList.valueOf(0xff14131b));
@@ -178,17 +189,22 @@ public class MainActivity extends Activity {
         reverse.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff67418c,0xff48434e}));
         reverse.setChecked(swapped); add(output,reverse,48,6);
 
-        action=control("Увімкнути ефект",true,this::apply); action.setTextSize(16); add(root,action,56,18);
+        action=control("Приглушити звук",true,this::apply); action.setTextSize(16); add(root,action,56,18);
         reset=control("Відновити стандартний звук",false,()->{
             resetting=true; VolumeService.active=false; stopService(new Intent(this,VolumeService.class));
             slider.setProgress(100); modes.check(101); reverse.setChecked(false); resetting=false; remember(); refreshStatus();
         }); add(root,reset,52,9);
-        LinearLayout diagnostic=panel(root);
-        add(diagnostic,label("Стан аудіоефекту",14,TEXT,true),-2,0);
-        status=label(VolumeService.status,13,MUTED,false); status.setTextIsSelectable(true); add(diagnostic,status,-2,6);
-        add(diagnostic,control("Системне моноаудіо",false,()->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))),48,12);
-        TextView note=label("* 0% — максимальне доступне приглушення, не системне вимкнення. Канали можуть не відповідати динамікам. Підтримка залежить від телефону; вимикай ефект після тесту, особливо перед будильником.",11,MUTED,false);
-        add(root,note,-2,14);
+        LinearLayout night=panel(root);
+        LinearLayout nh=row();add(night,nh,-2,0);weighted(nh,label("☾  Нічний режим",19,TEXT,true),-2,0);
+        nightState=label("",10,MUTED,true);nh.addView(nightState);
+        add(night,label("22:00 – 07:00  ·  TikTok",14,PURPLE,true),-2,7);
+        add(night,label("Пропонує приглушити звук при відкритті TikTok. Після 1 хв із вимкненим екраном звук відновлюється.",12,MUTED,false),-2,6);
+        LinearLayout nt=row();add(night,nt,-2,12);
+        weighted(nt,control("Увімкнути",true,this::startNight),46,0);
+        weighted(nt,control("Вимкнути",false,()->stopService(new Intent(this,NightService.class))),46,8);
+        add(night,control("Дозволити спливаюче вікно",false,this::overlaySettings),46,8);
+        add(root,label("Канали можуть не відповідати фізичним динамікам. Приглушення залежить від телефону.",11,MUTED,false),-2,14);
+        add(root,control("Системне моноаудіо",false,()->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))),46,8);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar s,int p,boolean user){percent=p;refreshLevels();}
             public void onStartTrackingTouch(SeekBar s){}
@@ -200,6 +216,23 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},5);
     }
+    private void startNight(){
+        if(!NightService.permitted(this)){
+            new android.app.AlertDialog.Builder(this).setTitle("Нічний режим")
+                .setMessage("Для локального визначення відкриття TikTok потрібен доступ до статистики використання. Дані не зберігаються та не передаються. Надай дозвіл, потім натисни Увімкнути ще раз.")
+                .setPositiveButton("Налаштування",(d,w)->startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)))
+                .setNegativeButton("Скасувати",null).show();return;
+        }
+        try{startForegroundService(new Intent(this,NightService.class));}
+        catch(RuntimeException e){Toast.makeText(this,"Не вдалося запустити нічний режим",Toast.LENGTH_LONG).show();}
+    }
+    private void overlaySettings(){
+        if(Settings.canDrawOverlays(this)){Toast.makeText(this,"Спливаючі вікна вже дозволені",Toast.LENGTH_SHORT).show();return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Спливаюча пропозиція")
+            .setMessage("Дозвіл потрібен для анімованої пропозиції поверх TikTok. Без нього буде звичайне сповіщення.")
+            .setPositiveButton("Налаштування",(d,w)->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:"+getPackageName()))))
+            .setNegativeButton("Скасувати",null).show();
+    }
     private final class Dial extends View {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF arc=new RectF();
@@ -210,8 +243,8 @@ public class MainActivity extends Activity {
             float r=Math.min(getWidth(),getHeight())/2f-dp(16);
             if(r<=0)return;
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new RadialGradient(cx,cy,r,new int[]{0xff292632,0xff211f29,0xff17161d},null,Shader.TileMode.CLAMP));
-            c.drawCircle(cx,cy,r-dp(9),p); p.setShader(null);
+            p.setShader(new RadialGradient(cx,cy,r,new int[]{0xff38343f,0xff2b2832,0xff211f27},null,Shader.TileMode.CLAMP));
+            p.setShadowLayer(dp(6),dp(3),dp(4),0xff18171d);c.drawCircle(cx,cy,r-dp(9),p);p.clearShadowLayer();p.setShader(null);
             p.setColor(0xff121118); p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(10));p.setStrokeCap(Paint.Cap.ROUND);
             arc.set(cx-r,cy-r,cx+r,cy+r);c.drawArc(arc,140,260,false,p);
             float sweep=260f*percent/100f;
