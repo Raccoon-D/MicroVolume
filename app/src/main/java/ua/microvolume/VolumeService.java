@@ -20,12 +20,12 @@ public class VolumeService extends Service {
     @Override public int onStartCommand(Intent i, int flags, int id) {
         if (i == null || STOP.equals(i.getAction())) { stopSelf(); return START_NOT_STICKY; }
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("volume", "MicroVolume", NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel("volume", "AntiTikTok", NotificationManager.IMPORTANCE_LOW));
         int piFlags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), piFlags);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, VolumeService.class).setAction(STOP), piFlags);
         startForeground(1, new Notification.Builder(this, "volume").setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
-                .setContentTitle("MicroVolume").setContentText("Експериментальне приглушення звуку")
+                .setContentTitle("AntiTikTok").setContentText("Експериментальне приглушення звуку")
                 .setContentIntent(open).setOngoing(true).addAction(android.R.drawable.ic_menu_close_clear_cancel, "Вимкнути", stop).build());
         int percent = Math.max(0, Math.min(100, i.getIntExtra("percent", 100)));
         int channel = i.getIntExtra("channel", 0);
