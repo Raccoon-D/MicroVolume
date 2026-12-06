@@ -5,12 +5,38 @@ import android.content.*;
 import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.LoudnessEnhancer;
 import android.media.audiofx.Equalizer;
-import android.os.IBinder;
+import android.os.*;
 
 public class VolumeService extends Service {
     public static final String STOP = "ua.microvolume.STOP";
     public static volatile String status = "Вимкнено";
     public static volatile boolean active = false;
+    private final Handler idleHandler = new Handler(Looper.getMainLooper());
+    private long offSince = -1;
+    private final Runnable idleStop = () -> { if (offSince >= 0) stopSelf(); };
+    private final BroadcastReceiver screen = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) beginIdle();
+            else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
+                if (offSince >= 0 && SystemClock.elapsedRealtime() - offSince >= 60000) stopSelf();
+                offSince = -1; idleHandler.removeCallbacks(idleStop);
+            }
+        }
+    };
+    private void beginIdle() {
+        offSince = SystemClock.elapsedRealtime();
+        idleHandler.removeCallbacks(idleStop);
+        idleHandler.postDelayed(idleStop, 60000);
+    }
+    @Override public void onCreate() {
+        super.onCreate();
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(screen, f);
+        PowerManager p = getSystemService(PowerManager.class);
+        if (p != null && !p.isInteractive()) beginIdle();
+    }
     private DynamicsProcessing effect;
     private LoudnessEnhancer loudness;
     private Equalizer equalizer;
@@ -115,5 +141,5 @@ public class VolumeService extends Service {
         }
         active = false;
     }
-    @Override public void onDestroy() { release(); if (!status.startsWith("Недоступно")) status = "Вимкнено"; super.onDestroy(); }
+    @Override public void onDestroy() { idleHandler.removeCallbacksAndMessages(null); try { unregisterReceiver(screen); } catch (RuntimeException ignored) {} release(); if (!status.startsWith("Недоступно")) status = "Вимкнено"; super.onDestroy(); }
 }
