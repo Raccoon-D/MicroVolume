@@ -6,6 +6,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.*;
+import android.net.Uri;
 import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
@@ -33,7 +34,12 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(0xff14161c); getWindow().setNavigationBarColor(0xff14161c);
         ScrollView scroll = new ScrollView(this); scroll.setBackgroundColor(0xff14161c);
         LinearLayout root = new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(22),dp(22),dp(22),dp(22)); scroll.addView(root); setContentView(scroll);
-        root.addView(text("MicroVolume", 32)); root.addView(text("Тестова версія · 0.2", 14));
+        root.addView(text("MicroVolume", 32));
+        String version = "0.3";
+        try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException ignored) {}
+        root.addView(text("Тестова версія · " + version, 14));
+        root.addView(button("Оновити MicroVolume ↓", this::openUpdate));
+        root.addView(text("Завантаження APK через GitHub. Потрібно увійти у свій акаунт і підтвердити встановлення.", 12));
         root.addView(text("Додаткова гучність", 20)); value = text(percent + "%", 46); value.setGravity(Gravity.CENTER); root.addView(value);
         slider = new SeekBar(this); slider.setMax(100); slider.setProgress(percent); root.addView(slider);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -53,6 +59,13 @@ public class MainActivity extends Activity {
         status = text(VolumeService.status,16); root.addView(status);
         root.addView(text("Постав штатну гучність на перший рівень і перевір звук у відео. 100% = без додаткового приглушення. Канали можуть не відповідати фізичним динамікам. Системний ефект може не працювати або зачепити інші звуки; вимикай його після тесту, особливо перед будильником.",14));
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},5);
+    }
+    private void openUpdate() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Raccoon-D/MicroVolume/releases/download/microvolume-test/MicroVolume.apk")));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Відкрий GitHub → MicroVolume → Releases у браузері", Toast.LENGTH_LONG).show();
+        }
     }
     @Override protected void onResume(){ super.onResume(); handler.post(monitor); }
     @Override protected void onPause(){ handler.removeCallbacks(monitor); super.onPause(); }
