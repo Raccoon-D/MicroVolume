@@ -26,7 +26,7 @@ import android.provider.Settings;
 import android.view.*;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.*;
-import java.util.Calendar;
+
 
 public class NightService extends Service {
     public static volatile boolean running=false;
@@ -43,10 +43,6 @@ public class NightService extends Service {
         AppOpsManager a=c.getSystemService(AppOpsManager.class);
         return a!=null&&a.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),c.getPackageName())==AppOpsManager.MODE_ALLOWED;
     }
-    private boolean night(){
-        int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        return hour>=22||hour<7;
-    }
     private boolean interactive(){
         PowerManager p=getSystemService(PowerManager.class);
         KeyguardManager k=getSystemService(KeyguardManager.class);
@@ -55,20 +51,21 @@ public class NightService extends Service {
     private boolean target(String s){return "com.zhiliaoapp.musically".equals(s)||"com.ss.android.ugc.trill".equals(s)||"com.zhiliaoapp.musically.go".equals(s)||"com.ss.android.ugc.tiktok.lite".equals(s);}
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent i,int flags,int id){
-        if(i==null||STOP.equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
+        if(i!=null&&STOP.equals(i.getAction())){getSharedPreferences("ui",MODE_PRIVATE).edit().putBoolean("watch_enabled",false).apply();stopSelf();return START_NOT_STICKY;}
+        if(!getSharedPreferences("ui",MODE_PRIVATE).getBoolean("watch_enabled",true)){stopSelf();return START_NOT_STICKY;}
         NotificationManager nm=getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("night_watch","Нічний режим",NotificationManager.IMPORTANCE_LOW));
-        nm.createNotificationChannel(new NotificationChannel("night_prompt","Нічна пропозиція",NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(new NotificationChannel("night_watch","Контроль TikTok",NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel("night_prompt","Пропозиція приглушення",NotificationManager.IMPORTANCE_HIGH));
         PendingIntent open=PendingIntent.getActivity(this,81,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent stop=PendingIntent.getService(this,82,new Intent(this,NightService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        startForeground(FOREGROUND,new Notification.Builder(this,"night_watch").setSmallIcon(android.R.drawable.ic_lock_silent_mode_off).setContentTitle("AntiTikTok · Нічний режим").setContentText("Локальна перевірка відкриття TikTok · 22:00–07:00").setContentIntent(open).setOngoing(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Вимкнути",stop).build());
+        startForeground(FOREGROUND,new Notification.Builder(this,"night_watch").setSmallIcon(android.R.drawable.ic_lock_silent_mode_off).setContentTitle("AntiTikTok · Контроль звуку").setContentText("Контроль відкриття TikTok увімкнено").setContentIntent(open).setOngoing(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Вимкнути",stop).build());
         if(!permitted(this)){stopSelf();return START_NOT_STICKY;}
         if(!running){running=true;lastQuery=0;h.post(poll);}
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
     private void check(){
         if(!permitted(this)){stopSelf();return;}
-        if(!interactive()||!night()){lastQuery=0;current="";wasTikTok=false;offered=false;dismiss();getSystemService(NotificationManager.class).cancel(PROMPT);return;}
+        if(!interactive()){lastQuery=0;current="";wasTikTok=false;offered=false;dismiss();getSystemService(NotificationManager.class).cancel(PROMPT);return;}
         long now=System.currentTimeMillis();
         long start=lastQuery==0||lastQuery>now?now-300000:Math.max(now-300000,lastQuery-1000);
         lastQuery=now;
@@ -205,7 +202,7 @@ public class NightService extends Service {
         PendingIntent apply=PendingIntent.getForegroundService(this,84,volume(p),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         nm.notify(PROMPT,new Notification.Builder(this,"night_prompt").setSmallIcon(android.R.drawable.ic_lock_silent_mode_off).setContentTitle("AntiTikTok").setContentText("Приглушити TikTok до "+p+"%").setContentIntent(open).setAutoCancel(true).setTimeoutAfter(20000).addAction(android.R.drawable.ic_media_pause,"Приглушити",apply).build());
     }
-    private Intent volume(int p){return new Intent(this,VolumeService.class).putExtra("percent",p).putExtra("channel",0);}
+    private Intent volume(int p){SharedPreferences prefs=getSharedPreferences("ui",MODE_PRIVATE);int id=prefs.getInt("speaker",101);boolean swap=prefs.getBoolean("swap",false);int ch=id==102?(swap?2:1):id==103?(swap?1:2):0;return new Intent(this,VolumeService.class).putExtra("percent",p).putExtra("channel",ch);}
     private void dismissAnimated(){View v=popup;if(v==null)return;v.animate().alpha(0).translationY(-dp(26)).scaleX(.96f).scaleY(.96f).setDuration(220).setInterpolator(new DecelerateInterpolator()).withEndAction(()->{if(popup==v)dismiss();}).start();}
     private void dismiss(){View v=popup;popup=null;if(v!=null){v.animate().cancel();try{wm.removeView(v);}catch(RuntimeException ignored){}}}
     @Override public void onDestroy(){running=false;h.removeCallbacksAndMessages(null);dismiss();getSystemService(NotificationManager.class).cancel(PROMPT);super.onDestroy();}
