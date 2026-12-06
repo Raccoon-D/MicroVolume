@@ -1,7 +1,7 @@
 package ua.microvolume;
 
 import android.Manifest;
-import android.app.Activity;
+import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -10,261 +10,183 @@ import android.graphics.drawable.*;
 import android.os.*;
 import android.provider.Settings;
 import android.view.*;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.*;
 
 public class MainActivity extends Activity {
-    private static final int BG=0xff28262d, PANEL=0xff2b2932, INK=0xff201e26, TEXT=0xfff4f1fa, MUTED=0xffbdb3c7, PURPLE=0xffc18aff, EDGE=0xff514958;
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private TextView live, action, reset, nightState;
-    private boolean applyRequested;
-    private SeekBar slider;
-    private Dial dial;
-    private RadioGroup modes;
-    private final RadioButton[] speakers = new RadioButton[3];
-    private final TextView[] presets = new TextView[5];
-    private final int[] levels = {1,5,10,25,100};
-    private boolean swapped, resetting;
+    private static final int BG=0xff1d202a, PANEL=0xff292e3c, INK=0xff171a23, TEXT=0xfff5f4fb, MUTED=0xffb7bdce, BLUE=0xff1764ff, PURPLE=0xffa566ff, PINK=0xffdf51ef;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private SharedPreferences prefs;
     private Updater updater;
-    private int percent = 15;
-    private String previousStatus="";
-    private boolean previousActive;
-    private final Runnable monitor = new Runnable() {
-        public void run() {
-            refreshStatus();
-            handler.postDelayed(this, 500);
-        }
-    };
-    private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
-    private GradientDrawable shape(int color, float radius, int stroke) {
-        GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius));
-        if(stroke!=0) d.setStroke(dp(1),stroke);
-        return d;
+    private LinearLayout root, pages, nav;
+    private final TextView[] tabs=new TextView[3];
+    private TextView protection, protectionDetail, statusDetail, toggle;
+    private Dial dial;
+    private SeekBar slider;
+    private int percent=15, page=1;
+    private boolean updating, dragging;
+    private final Runnable monitor=new Runnable(){public void run(){refresh();handler.postDelayed(this,600);}};
+    private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    private GradientDrawable gradient(int a,int b,float radius,int stroke){
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});d.setCornerRadius(dp(radius));if(stroke!=0)d.setStroke(dp(1),stroke);return d;
     }
-    private GradientDrawable gradient(int top,int bottom,float radius,int stroke) {
-        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{top,bottom});
-        d.setCornerRadius(dp(radius)); if(stroke!=0)d.setStroke(dp(1),stroke); return d;
+    private GradientDrawable spectrum(float radius){
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.BL_TR,new int[]{BLUE,0xff7243ff,PINK});d.setCornerRadius(dp(radius));return d;
     }
-    private Drawable softSurface(boolean selected, int radius) {
-        GradientDrawable outer=gradient(0xff48454f,0xff17161b,radius,selected?0xff9363c2:0xff39363f);
-        GradientDrawable inner=selected?gradient(0xff38313f,0xff2b2535,radius-3,PURPLE):gradient(0xff36343d,0xff292730,radius-3,0);
-        LayerDrawable layers=new LayerDrawable(new Drawable[]{outer,inner});
-        layers.setLayerInset(1,dp(2),dp(2),dp(3),dp(4));return layers;
+    private Drawable soft(float radius,boolean selected){
+        LayerDrawable d=new LayerDrawable(new Drawable[]{selected?spectrum(radius):gradient(0xff454b60,0xff141721,radius,0),gradient(selected?0xff39314d:0xff313646,selected?0xff20263a:0xff20242f,radius-2,0)});
+        d.setLayerInset(1,dp(selected?2:1),dp(selected?2:1),dp(2),dp(3));return d;
     }
-    private void pressStyle(View v, boolean selected) {
-        Drawable fill = softSurface(selected,20);
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33c18aff),fill,shape(Color.WHITE,16,0)));
-        v.setElevation(dp(selected?5:4));
-        v.setTranslationZ(dp(1));
+    private TextView label(String text,int size,int color,boolean bold){
+        TextView t=new TextView(this);t.setText(text);t.setTextSize(size);t.setTextColor(color);t.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",Typeface.NORMAL));t.setIncludeFontPadding(false);return t;
     }
-    private TextView label(String s,int size,int color,boolean bold) {
-        TextView t=new TextView(this); t.setText(s); t.setTextColor(color); t.setTextSize(size);
-        t.setFontFeatureSettings("tnum"); t.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",Typeface.NORMAL));
-        t.setIncludeFontPadding(true); return t;
+    private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setClipChildren(false);l.setClipToPadding(false);return l;}
+    private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(0);l.setGravity(Gravity.CENTER_VERTICAL);l.setClipChildren(false);return l;}
+    private void add(LinearLayout p,View v,int height,int top){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,height<0?height:dp(height));lp.topMargin=dp(top);p.addView(v,lp);}
+    private void weight(LinearLayout p,View v,int height,int left){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,height<0?height:dp(height),1);lp.leftMargin=dp(left);p.addView(v,lp);}
+    private TextView button(String title,boolean accent,Runnable action){
+        TextView b=label(title,14,accent?Color.WHITE:TEXT,true);b.setGravity(Gravity.CENTER);b.setPadding(dp(8),dp(7),dp(8),dp(7));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),accent?spectrum(22):soft(22,false),null));b.setElevation(dp(5));b.setClickable(true);b.setFocusable(true);
+        b.setOnClickListener(v->{v.animate().scaleX(.95f).scaleY(.95f).setDuration(85).withEndAction(()->v.animate().scaleX(1).scaleY(1).setDuration(150).start()).start();action.run();});return b;
     }
-    private LinearLayout stack() { LinearLayout l=new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
-    private LinearLayout row() { LinearLayout l=new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL); l.setGravity(Gravity.CENTER_VERTICAL); return l; }
-    private void add(LinearLayout parent, View v,int h,int top) {
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,h<0?h:dp(h)); p.topMargin=dp(top); parent.addView(v,p);
+    private LinearLayout panel(LinearLayout parent){
+        LinearLayout c=column();c.setBackground(soft(24,false));c.setElevation(dp(7));c.setPadding(dp(16),dp(16),dp(16),dp(16));add(parent,c,-2,16);return c;
     }
-    private void weighted(LinearLayout parent,View v,int h,int margin) {
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,h<0?h:dp(h),1);
-        p.leftMargin=dp(margin); parent.addView(v,p);
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);prefs=getSharedPreferences("ui",MODE_PRIVATE);updater=new Updater(this);percent=prefs.getInt("percent",15);
+        getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+        root=column();root.setBackground(gradient(0xff242837,BG,0,0));root.setPadding(dp(18),dp(12),dp(18),dp(10));setContentView(root);
+        LinearLayout header=row();add(root,header,-2,0);
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.antitiktok_icon);logo.setContentDescription("AntiTikTok");header.addView(logo,new LinearLayout.LayoutParams(dp(59),dp(59)));
+        LinearLayout brand=column();weight(header,brand,-2,12);brand.addView(label("AntiTikTok",27,TEXT,true));add(brand,label("Незаебуй Олега",13,MUTED,false),-2,5);
+        TextView update=button("↻",false,updater::manual);update.setTextSize(24);update.setContentDescription("Перевірити оновлення");header.addView(update,new LinearLayout.LayoutParams(dp(46),dp(46)));
+        String version="0.9";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
+        TextView versionText=label("Версія "+version,10,MUTED,false);add(root,versionText,-2,7);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        pages=column();pages.setPadding(0,dp(4),0,dp(10));scroll.addView(pages);
+        nav=row();nav.setBackground(soft(28,false));nav.setElevation(dp(8));nav.setPadding(dp(10),dp(8),dp(10),dp(10));add(root,nav,67,8);
+        String[] names={"Звук","Головна","Налаштування"};
+        for(int i=0;i<3;i++){final int index=i;TextView t=button(new String[]{"▥","⌂","⚙"}[i],i==1,()->show(index));t.setTextSize(25);t.setContentDescription(names[i]);tabs[i]=t;weight(nav,t,48,i==0?0:12);}
+        show(1);
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},5);
     }
-    private LinearLayout panel(LinearLayout root) {
-        LinearLayout p=stack(); p.setPadding(dp(16),dp(16),dp(16),dp(16));
-        GradientDrawable rim=gradient(0xffd8a1ff,0xff8054aa,26,0); GradientDrawable body=gradient(0xff35323b,PANEL,24,0xff51445f);
-        LayerDrawable layers=new LayerDrawable(new Drawable[]{rim,body});layers.setLayerInset(1,dp(1.6f),dp(1.6f),dp(1.6f),dp(1.6f));
-        p.setBackground(layers); p.setPadding(dp(16),dp(16),dp(16),dp(16));p.setElevation(dp(7));add(root,p,-2,16);return p;
+    private void show(int which){
+        page=which;pages.removeAllViews();dial=null;slider=null;protection=null;protectionDetail=null;toggle=null;statusDetail=null;
+        for(int i=0;i<3;i++)tabs[i].setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),i==which?spectrum(22):soft(22,false),null));
+        if(which==1)home();else if(which==0)audio();else settings();
+        refresh();
+        pages.setAlpha(.4f);pages.animate().alpha(1).setDuration(180).start();
     }
-    private TextView control(String title,boolean selected,Runnable fn) {
-        TextView t=label(title,14,selected?PURPLE:TEXT,true);
-        t.setGravity(Gravity.CENTER); t.setMinHeight(dp(46)); t.setPadding(dp(8),dp(8),dp(8),dp(8));
-        t.setClickable(true); t.setFocusable(true); pressStyle(t,selected);
-        t.setOnClickListener(v -> {v.animate().scaleX(.97f).scaleY(.97f).setDuration(75).withEndAction(()->v.animate().scaleX(1f).scaleY(1f).setDuration(150).start()).start();fn.run();});
-        return t;
-    }
-    private void apply() {
-        int id=modes.getCheckedRadioButtonId();
-        int ch=id==102?(swapped?2:1):id==103?(swapped?1:2):0;
-        Intent i=new Intent(this,VolumeService.class).putExtra("percent",percent).putExtra("channel",ch);
-        try { applyRequested=true; startForegroundService(i); }
-        catch(RuntimeException e){applyRequested=false;Toast.makeText(this,"Не вдалося приглушити звук",Toast.LENGTH_LONG).show();}
-    }
-    private void refreshStatus() {
-        String now=VolumeService.status;
-        boolean active=VolumeService.active;
-        if(!now.equals(previousStatus)) {
-            if(applyRequested && now.startsWith("Недоступно")) Toast.makeText(this,"Телефон не підтримує цей спосіб приглушення",Toast.LENGTH_LONG).show();
-            applyRequested=false;
-            previousStatus=now;
-        }
-        if(active!=previousActive || live.length()==0) {
-            live.setText(active?"●  АКТИВНО":"○  НЕАКТИВНО");
-            live.setTextColor(active?0xffce9bff:MUTED);
-            live.setBackground(shape(active?0xff372544:INK,20,active?PURPLE:EDGE));
-            action.setText(active?"Застосувати зміни":"Приглушити звук");
-            previousActive=active;
-        }
-        if(nightState!=null){String ns=NightService.running?"●  УВІМКНЕНО":"○  ВИМКНЕНО";if(!ns.contentEquals(nightState.getText())){nightState.setText(ns);nightState.setTextColor(NightService.running?PURPLE:MUTED);}}
-    }
-    private void refreshLevels() {
-        dial.invalidate();
-        dial.setContentDescription("Додаткова гучність "+percent+" відсотків");
-        for(int i=0;i<levels.length;i++) {
-            if(presets[i]==null)continue;
-            boolean on=levels[i]==percent;
-            if(presets[i].isSelected()!=on || presets[i].getBackground()==null) {
-                presets[i].setSelected(on); presets[i].setTextColor(on?PURPLE:TEXT); pressStyle(presets[i],on);
-            }
-        }
-    }
-    private void refreshSpeakers() {
-        for(RadioButton b:speakers)if(b!=null) {
-            boolean on=b.isChecked();
-            b.setTextColor(on?PURPLE:TEXT);
-            pressStyle(b,on);
-        }
-    }
-    private void remember() {
-        getSharedPreferences("ui",MODE_PRIVATE).edit().putInt("percent",percent)
-            .putInt("speaker",modes.getCheckedRadioButtonId()).putBoolean("swap",swapped).apply();
-    }
-    @Override public void onCreate(Bundle b) {
-        super.onCreate(b);
-        updater=new Updater(this);
-        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
-        getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
-        android.content.SharedPreferences prefs=getSharedPreferences("ui",MODE_PRIVATE);
-        percent=Math.max(0,Math.min(100,prefs.getInt("percent",15))); swapped=prefs.getBoolean("swap",false);
-        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(BG);
-        scroll.setClipToPadding(false); scroll.setVerticalScrollBarEnabled(false);
-        LinearLayout root=stack(); root.setPadding(dp(20),dp(16),dp(20),dp(24));
-        root.setClipChildren(false); root.setClipToPadding(false); scroll.addView(root); setContentView(scroll);
-
-        LinearLayout header=row(); add(root,header,-2,0);
-        ImageView logo=new ImageView(this); logo.setImageResource(R.drawable.antitiktok_icon); logo.setContentDescription("AntiTikTok"); header.addView(logo,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        LinearLayout brand=stack(); weighted(header,brand,-2,9);
-        brand.addView(label("NIGHT / AUDIO",10,PURPLE,true));
-        brand.addView(label("AntiTikTok",25,TEXT,true));
-        TextView update=control("↻",false,updater::manual); update.setTextSize(24); update.setContentDescription("Перевірити оновлення");
-        header.addView(update,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        String version="0.8"; try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(PackageManager.NameNotFoundException ignored){}
-        TextView subtitle=label("Версія "+version+"  ·  Не заебуй Олега в ночі",11,MUTED,false); add(root,subtitle,-2,4);
-
-        LinearLayout volume=panel(root);
-        LinearLayout title=row(); add(volume,title,-2,0);
-        weighted(title,label("Гучність",20,TEXT,true),-2,0);
-        live=label("",10,PURPLE,true); live.setGravity(Gravity.CENTER); live.setPadding(dp(10),dp(6),dp(10),dp(6)); title.addView(live);
-        add(volume,label("Точне приглушення медіа",12,MUTED,false),-2,4);
-        dial=new Dial(); add(volume,dial,180,2);
-        slider=new SeekBar(this); slider.setMax(100); slider.setProgress(percent);
-        slider.setContentDescription("Додаткова гучність");
-        slider.setProgressTintList(ColorStateList.valueOf(PURPLE)); slider.setProgressBackgroundTintList(ColorStateList.valueOf(0xff14131b));
-        slider.setThumbTintList(ColorStateList.valueOf(0xffd5b2ff)); add(volume,slider,40,0);
-        LinearLayout scale=row(); add(volume,scale,-2,0);
-        weighted(scale,label("0%  Тиша*",11,MUTED,false),-2,0);
-        TextView max=label("100%  Норма",11,MUTED,false); max.setGravity(Gravity.END); weighted(scale,max,-2,0);
-        LinearLayout presetRow=row(); add(volume,presetRow,-2,12);
-        for(int i=0;i<levels.length;i++){
-            final int p=levels[i];
-            presets[i]=control(p+"%",false,()->{slider.setProgress(p);remember();if(VolumeService.active)apply();});
-            presets[i].setTextSize(13); presets[i].setPadding(0,dp(5),0,dp(5));
-            weighted(presetRow,presets[i],44,i==0?0:6);
-        }
-
-        LinearLayout output=panel(root);
-        add(output,label("Динаміки",20,TEXT,true),-2,0);
-        add(output,label("Вибір аудіоканалу · експеримент",12,MUTED,false),-2,3);
-        modes=new RadioGroup(this); modes.setOrientation(RadioGroup.VERTICAL); add(output,modes,-2,12);
-        String[] names={"Обидва динаміки","Тільки нижній","Тільки верхній"};
-        for(int i=0;i<3;i++){
-            RadioButton r=new RadioButton(this); speakers[i]=r; r.setId(101+i); r.setText(names[i]); r.setTextSize(14);
-            r.setButtonTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{PURPLE,MUTED}));
-            r.setPadding(dp(12),dp(4),dp(12),dp(4)); r.setGravity(Gravity.CENTER_VERTICAL);
-            RadioGroup.LayoutParams rp=new RadioGroup.LayoutParams(-1,dp(48));rp.topMargin=dp(i==0?0:7);modes.addView(r,rp);
-        }
-        int selected=prefs.getInt("speaker",101); modes.check(selected>=101&&selected<=103?selected:101); refreshSpeakers();
-        Switch reverse=new Switch(this); reverse.setText("Поміняти канали місцями"); reverse.setTextColor(MUTED); reverse.setTextSize(13);
-        reverse.setThumbTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{PURPLE,0xffaaa4b2}));
-        reverse.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff67418c,0xff48434e}));
-        reverse.setChecked(swapped); add(output,reverse,48,6);
-
-        action=control("Приглушити звук",true,this::apply); action.setTextSize(16); add(root,action,56,18);
-        reset=control("Відновити стандартний звук",false,()->{
-            resetting=true; VolumeService.active=false; stopService(new Intent(this,VolumeService.class));
-            slider.setProgress(100); modes.check(101); reverse.setChecked(false); resetting=false; remember(); refreshStatus();
-        }); add(root,reset,52,9);
-        LinearLayout night=panel(root);
-        LinearLayout nh=row();add(night,nh,-2,0);weighted(nh,label("☾  Нічний режим",19,TEXT,true),-2,0);
-        nightState=label("",10,MUTED,true);nh.addView(nightState);
-        add(night,label("22:00 – 07:00  ·  TikTok",14,PURPLE,true),-2,7);
-        add(night,label("Пропонує приглушити звук при відкритті TikTok. Після 1 хв із вимкненим екраном звук відновлюється.",12,MUTED,false),-2,6);
-        LinearLayout nt=row();add(night,nt,-2,12);
-        weighted(nt,control("Увімкнути",true,this::startNight),46,0);
-        weighted(nt,control("Вимкнути",false,()->stopService(new Intent(this,NightService.class))),46,8);
-        add(night,control("Дозволити спливаюче вікно",false,this::overlaySettings),46,8);
-        add(root,label("Канали можуть не відповідати фізичним динамікам. Приглушення залежить від телефону.",11,MUTED,false),-2,14);
-        add(root,control("Системне моноаудіо",false,()->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))),46,8);
+    private void home(){
+        dial=new Dial();add(pages,dial,255,10);
+        LinearLayout controls=row();add(pages,controls,55,2);
+        TextView minus=button("−",false,()->change(Math.max(0,percent-1),true));minus.setTextSize(26);minus.setContentDescription("Зменшити на 1 відсоток");
+        controls.addView(minus,new LinearLayout.LayoutParams(dp(45),dp(45)));
+        slider=new SeekBar(this);slider.setMax(100);slider.setContentDescription("Рівень приглушення медіа");styleSlider(slider);slider.setProgress(percent);
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(48),1);sp.leftMargin=dp(10);sp.rightMargin=dp(10);controls.addView(slider,sp);
+        TextView plus=button("+",false,()->change(Math.min(100,percent+1),true));plus.setTextSize(25);plus.setContentDescription("Збільшити на 1 відсоток");
+        controls.addView(plus,new LinearLayout.LayoutParams(dp(45),dp(45)));
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar s,int p,boolean user){percent=p;refreshLevels();}
-            public void onStartTrackingTouch(SeekBar s){}
-            public void onStopTrackingTouch(SeekBar s){remember();if(VolumeService.active&&!resetting)apply();}
+            public void onProgressChanged(SeekBar bar,int p,boolean user){if(user)change(p,false);}
+            public void onStartTrackingTouch(SeekBar bar){dragging=true;dial.animate().scaleX(1.025f).scaleY(1.025f).setDuration(130).start();}
+            public void onStopTrackingTouch(SeekBar bar){dragging=false;dial.animate().scaleX(1).scaleY(1).setDuration(180).start();saveLevel();}
         });
-        modes.setOnCheckedChangeListener((g,id)->{refreshSpeakers();if(!resetting){remember();if(VolumeService.active)apply();}});
-        reverse.setOnCheckedChangeListener((v,c)->{swapped=c;if(!resetting){remember();if(VolumeService.active)apply();}});
-        refreshLevels();refreshStatus();
-        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},5);
+        LinearLayout card=panel(pages);LinearLayout line=row();add(card,line,-2,0);
+        Shield shield=new Shield();line.addView(shield,new LinearLayout.LayoutParams(dp(47),dp(49)));
+        LinearLayout words=column();weight(line,words,-2,11);
+        protection=label("",17,TEXT,true);add(words,protection,-2,0);protectionDetail=label("",12,MUTED,false);add(words,protectionDetail,-2,5);
+        toggle=button("○",false,this::toggleProtection);toggle.setContentDescription("Увімкнути або вимкнути контроль TikTok");line.addView(toggle,new LinearLayout.LayoutParams(dp(60),dp(40)));
+        View waves=new Waves();LinearLayout.LayoutParams wave=new LinearLayout.LayoutParams(-1,0,1);wave.topMargin=dp(20);waves.setMinimumHeight(dp(80));pages.addView(waves,wave);
     }
-    private void startNight(){
-        if(!NightService.permitted(this)){
-            new android.app.AlertDialog.Builder(this).setTitle("Нічний режим")
-                .setMessage("Для локального визначення відкриття TikTok потрібен доступ до статистики використання. Дані не зберігаються та не передаються. Надай дозвіл, потім натисни Увімкнути ще раз.")
-                .setPositiveButton("Налаштування",(d,w)->startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)))
-                .setNegativeButton("Скасувати",null).show();return;
+    private void styleSlider(SeekBar bar){
+        GradientDrawable base=gradient(0xff10131c,0xff282e3d,14,0xff41495b);
+        ClipDrawable fill=new ClipDrawable(spectrum(12),Gravity.LEFT,ClipDrawable.HORIZONTAL);
+        LayerDrawable track=new LayerDrawable(new Drawable[]{base,fill});track.setId(0,android.R.id.background);track.setId(1,android.R.id.progress);
+        for(int i=0;i<2;i++){track.setLayerHeight(i,dp(17));track.setLayerGravity(i,Gravity.FILL_HORIZONTAL|Gravity.CENTER_VERTICAL);}
+        bar.setProgressDrawable(track);bar.setSplitTrack(false);bar.setPadding(dp(15),0,dp(15),0);
+        GradientDrawable knob=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xffffffff,0xffd9c9f7});knob.setShape(GradientDrawable.OVAL);knob.setSize(dp(28),dp(28));knob.setStroke(dp(1),0xffeee6ff);bar.setThumb(knob);bar.setThumbOffset(dp(14));
+    }
+    private void change(int p,boolean commit){percent=Math.max(0,Math.min(100,p));if(slider!=null&&slider.getProgress()!=percent)slider.setProgress(percent);if(dial!=null){dial.invalidate();dial.setContentDescription("Гучність "+percent+" відсотків");}if(commit)saveLevel();}
+    private void saveLevel(){prefs.edit().putInt("percent",percent).apply();if(VolumeService.active)apply();}
+    private boolean enabled(){return prefs.getBoolean("watch_enabled",true);}
+    private void ensureWatcher(){
+        if(enabled()&&NightService.permitted(this)&&!NightService.running){try{startForegroundService(new Intent(this,NightService.class));}catch(RuntimeException ignored){}}
+    }
+    private void usageSettings(){startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));}
+    private void toggleProtection(){
+        if(!NightService.permitted(this)){prefs.edit().putBoolean("watch_enabled",true).apply();usageSettings();return;}
+        boolean next=!enabled();prefs.edit().putBoolean("watch_enabled",next).apply();
+        if(next)ensureWatcher();else stopService(new Intent(this,NightService.class));refresh();
+    }
+    private void refresh(){
+        if(!dragging&&page==1){int saved=prefs.getInt("percent",15);if(saved!=percent)change(saved,false);}
+        if(protection!=null){
+            boolean perm=NightService.permitted(this),on=NightService.running;
+            protection.setText(on?"Захист увімкнено":!perm?"Потрібен дозвіл":enabled()?"Запуск контролю":"Захист вимкнено");
+            protectionDetail.setText(on?"Постійний контроль TikTok":!perm?"Натисни, щоб дозволити доступ":"Пропозиція при відкритті TikTok");
+            toggle.setText(on?"●":"○");toggle.setBackground(on?spectrum(22):soft(22,false));toggle.setContentDescription(on?"Вимкнути контроль TikTok":"Увімкнути контроль TikTok");
         }
-        try{startForegroundService(new Intent(this,NightService.class));}
-        catch(RuntimeException e){Toast.makeText(this,"Не вдалося запустити нічний режим",Toast.LENGTH_LONG).show();}
+        if(statusDetail!=null)statusDetail.setText(VolumeService.active?"Приглушення активне":"Стандартний звук");
     }
-    private void overlaySettings(){
-        if(Settings.canDrawOverlays(this)){Toast.makeText(this,"Спливаючі вікна вже дозволені",Toast.LENGTH_SHORT).show();return;}
-        new android.app.AlertDialog.Builder(this).setTitle("Спливаюча пропозиція")
-            .setMessage("Дозвіл потрібен для анімованої пропозиції поверх TikTok. Без нього буде звичайне сповіщення.")
-            .setPositiveButton("Налаштування",(d,w)->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:"+getPackageName()))))
-            .setNegativeButton("Скасувати",null).show();
+    private int channel(){
+        int id=prefs.getInt("speaker",101);boolean swap=prefs.getBoolean("swap",false);return id==102?(swap?2:1):id==103?(swap?1:2):0;
+    }
+    private void apply(){try{startForegroundService(new Intent(this,VolumeService.class).putExtra("percent",percent).putExtra("channel",channel()));}catch(RuntimeException e){Toast.makeText(this,"Не вдалося приглушити",Toast.LENGTH_SHORT).show();}}
+    private void audio(){
+        LinearLayout c=panel(pages);add(c,label("Керування звуком",21,TEXT,true),-2,0);
+        statusDetail=label("",14,MUTED,false);add(c,statusDetail,-2,10);
+        add(c,button("Приглушити до "+percent+"%",true,this::apply),52,18);
+        add(c,button("Відновити стандартний звук",false,()->stopService(new Intent(this,VolumeService.class))),50,10);
+        LinearLayout out=panel(pages);add(out,label("Динаміки",19,TEXT,true),-2,0);add(out,label("Вибір аудіоканалу · експеримент",12,MUTED,false),-2,6);
+        RadioGroup modes=new RadioGroup(this);modes.setOrientation(1);add(out,modes,-2,10);String[] names={"Обидва динаміки","Тільки нижній","Тільки верхній"};
+        for(int i=0;i<3;i++){RadioButton b=new RadioButton(this);b.setId(101+i);b.setText(names[i]);b.setTextColor(TEXT);b.setButtonTintList(ColorStateList.valueOf(PURPLE));modes.addView(b,new RadioGroup.LayoutParams(-1,dp(46)));}
+        modes.check(prefs.getInt("speaker",101));modes.setOnCheckedChangeListener((g,id)->{prefs.edit().putInt("speaker",id).apply();if(VolumeService.active)apply();});
+        Switch swap=new Switch(this);swap.setText("Поміняти канали місцями");swap.setTextColor(MUTED);swap.setChecked(prefs.getBoolean("swap",false));add(out,swap,46,4);swap.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("swap",on).apply();if(VolumeService.active)apply();});
+        add(out,label("Фізичні динаміки можуть не відповідати каналам. Ефект залежить від телефону.",12,MUTED,false),-2,8);
+    }
+    private void settings(){
+        LinearLayout c=panel(pages);add(c,label("Налаштування",21,TEXT,true),-2,0);
+        add(c,button("Доступ до статистики використання",false,this::usageSettings),52,14);
+        add(c,button("Дозволити спливаюче вікно",false,()->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:"+getPackageName())))),52,10);
+        add(c,button("Перевірити оновлення",false,updater::manual),52,10);
+        add(c,label("Контроль TikTok працює весь день, якщо надано дозвіл. Вікно пропонує приглушення, не змінює звук без підтвердження. Ефект вимикається після хвилини з вимкненим екраном.",13,MUTED,false),-2,16);
+        add(c,label("Дані про відкриття програм обробляються локально.",12,MUTED,false),-2,12);
     }
     private final class Dial extends View {
-        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF arc=new RectF();
-        Dial(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);}
-        @Override protected void onDraw(Canvas c){
-            super.onDraw(c);
-            float cx=getWidth()/2f,cy=getHeight()/2f;
-            float r=Math.min(getWidth(),getHeight())/2f-dp(16);
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final RectF arc=new RectF();
+        Dial(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        protected void onDraw(Canvas c){
+            float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(getHeight()*.41f,getWidth()*.31f);
             if(r<=0)return;
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new RadialGradient(cx,cy,r,new int[]{0xff38343f,0xff2b2832,0xff211f27},null,Shader.TileMode.CLAMP));
-            p.setShadowLayer(dp(6),dp(3),dp(4),0xff18171d);c.drawCircle(cx,cy,r-dp(9),p);p.clearShadowLayer();p.setShader(null);
-            p.setColor(0xff121118); p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(10));p.setStrokeCap(Paint.Cap.ROUND);
-            arc.set(cx-r,cy-r,cx+r,cy+r);c.drawArc(arc,140,260,false,p);
-            float sweep=260f*percent/100f;
-            if(sweep>0){
-                p.setStrokeWidth(dp(7));p.setColor(PURPLE);p.setShadowLayer(dp(9),0,0,0xffad67ff);
-                p.setShader(new LinearGradient(cx-r,cy+r,cx+r,cy-r,0xff9657ed,0xffe4b6ff,Shader.TileMode.CLAMP));
-                c.drawArc(arc,140,sweep,false,p);p.setShader(null);p.clearShadowLayer();
+            float[] heights={.33f,.56f,.87f,.65f,.38f};
+            for(int side=0;side<2;side++)for(int i=0;i<5;i++){
+                float available=Math.max(dp(20),cx-r-dp(10)),step=available/5f, x=side==0?i*step+step/2:getWidth()-i*step-step/2;
+                float h=dp(57)*heights[i],y=cy-h/2;
+                p.setShader(new LinearGradient(x,y+h,x,y,new int[]{0x103c62ff,0xff7647db,0xffd754eb},null,Shader.TileMode.CLAMP));
+                c.drawRoundRect(x-dp(3),y,x+dp(3),y+h,dp(4),dp(4),p);
             }
-            for(int i=0;i<=20;i++){
-                double a=Math.toRadians(140+i*13);
-                float inner=r-dp(17),outer=r-dp(i%5==0?10:13);
-                p.setStrokeWidth(dp(1));p.setColor(i*5<=percent?0xffae80d6:0xff504959);
-                c.drawLine(cx+(float)Math.cos(a)*inner,cy+(float)Math.sin(a)*inner,cx+(float)Math.cos(a)*outer,cy+(float)Math.sin(a)*outer,p);
-            }
-            p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-            p.setTextSize(dp(48));p.setColor(TEXT);c.drawText(percent+"%",cx,cy+dp(7),p);
-            p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(dp(10));p.setColor(MUTED);
-            c.drawText("ДОДАТКОВА ГУЧНІСТЬ",cx,cy+dp(28),p);
+            p.setShader(new LinearGradient(cx-r,cy-r,cx+r,cy+r,0xff414758,0xff161923,Shader.TileMode.CLAMP));p.setShadowLayer(dp(13),dp(4),dp(8),0xff10121a);c.drawCircle(cx,cy,r,p);p.clearShadowLayer();
+            p.setShader(new RadialGradient(cx,cy,r-dp(17),new int[]{0xff252938,0xff1a1d28},null,Shader.TileMode.CLAMP));c.drawCircle(cx,cy,r-dp(16),p);p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(13));p.setStrokeCap(Paint.Cap.ROUND);p.setColor(0xff282d3b);arc.set(cx-r+dp(7),cy-r+dp(7),cx+r-dp(7),cy+r-dp(7));c.drawArc(arc,145,250,false,p);
+            if(percent>0){p.setShader(new LinearGradient(cx-r,cy+r,cx+r,cy-r,new int[]{BLUE,0xff7745ff,PINK},null,Shader.TileMode.CLAMP));p.setShadowLayer(dp(10),0,0,0xff7146ef);c.drawArc(arc,145,250f*percent/100,false,p);p.clearShadowLayer();p.setShader(null);}
+            p.setStrokeWidth(dp(2.5f));p.setStrokeJoin(Paint.Join.ROUND);p.setColor(0xffdce1ef);
+            float y=cy-dp(38);Path speaker=new Path();speaker.moveTo(cx-dp(16),y-dp(6));speaker.lineTo(cx-dp(9),y-dp(6));speaker.lineTo(cx+dp(2),y-dp(14));speaker.lineTo(cx+dp(2),y+dp(14));speaker.lineTo(cx-dp(9),y+dp(6));speaker.lineTo(cx-dp(16),y+dp(6));speaker.close();c.drawPath(speaker,p);
+            c.drawArc(cx-dp(1),y-dp(10),cx+dp(14),y+dp(10),-65,130,false,p);c.drawArc(cx-dp(3),y-dp(17),cx+dp(24),y+dp(17),-65,130,false,p);
+            p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setColor(TEXT);p.setTextSize(dp(49));c.drawText(percent+"%",cx,cy+dp(15),p);
+            p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(dp(12));p.setColor(MUTED);c.drawText("рівень гучності",cx,cy+dp(35),p);c.drawText("для TikTok",cx,cy+dp(51),p);
         }
     }
-    @Override protected void onResume(){super.onResume();handler.post(monitor);updater.resume();}
+    private final class Shield extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);Shield(){super(MainActivity.this);}
+        protected void onDraw(Canvas c){float w=getWidth(),h=getHeight();Path path=new Path();path.moveTo(w*.5f,h*.07f);path.lineTo(w*.9f,h*.24f);path.lineTo(w*.84f,h*.65f);path.quadTo(w*.75f,h*.84f,w*.5f,h*.94f);path.quadTo(w*.24f,h*.84f,w*.16f,h*.65f);path.lineTo(w*.1f,h*.24f);path.close();p.setStyle(Paint.Style.FILL);p.setColor(0xff22283d);c.drawPath(path,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(3));p.setStrokeJoin(Paint.Join.ROUND);p.setShader(new LinearGradient(0,h,w,0,BLUE,PINK,Shader.TileMode.CLAMP));c.drawPath(path,p);p.setShader(null);p.setColor(TEXT);p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(w*.3f,h*.49f,w*.45f,h*.63f,p);c.drawLine(w*.45f,h*.63f,w*.72f,h*.35f,p);}
+    }
+    private final class Waves extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);Waves(){super(MainActivity.this);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        protected void onDraw(Canvas c){float w=getWidth(),h=getHeight();if(h<=0)return;
+            for(int i=0;i<2;i++){Path wave=new Path();float base=h*(.56f+i*.16f);wave.moveTo(0,base);wave.cubicTo(w*.17f,base-h*.8f,w*.33f,base+h*.35f,w*.5f,base);wave.cubicTo(w*.7f,base-h*.75f,w*.86f,base-h*.1f,w,base-h*.15f);wave.lineTo(w,h);wave.lineTo(0,h);wave.close();p.setShader(new LinearGradient(0,0,w,h,new int[]{0x993269ff,0x996339e9,0xbbc33ee6,0x00272a38},null,Shader.TileMode.CLAMP));c.drawPath(wave,p);p.setShader(null);}
+        }
+    }
+    @Override protected void onResume(){super.onResume();ensureWatcher();handler.post(monitor);updater.resume();}
     @Override protected void onPause(){handler.removeCallbacks(monitor);updater.pause();super.onPause();}
 }
