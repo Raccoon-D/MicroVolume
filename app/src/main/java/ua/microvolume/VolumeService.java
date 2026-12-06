@@ -3,6 +3,8 @@ package ua.microvolume;
 import android.app.*;
 import android.content.*;
 import android.media.audiofx.DynamicsProcessing;
+import android.media.audiofx.LoudnessEnhancer;
+import android.media.audiofx.Equalizer;
 import android.os.IBinder;
 
 public class VolumeService extends Service {
@@ -10,6 +12,8 @@ public class VolumeService extends Service {
     public static volatile String status = "Вимкнено";
     public static volatile boolean active = false;
     private DynamicsProcessing effect;
+    private LoudnessEnhancer loudness;
+    private Equalizer equalizer;
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public int onStartCommand(Intent i, int flags, int id) {
         if (i == null || STOP.equals(i.getAction())) { stopSelf(); return START_NOT_STICKY; }
@@ -23,24 +27,63 @@ public class VolumeService extends Service {
                 .setContentIntent(open).setOngoing(true).addAction(android.R.drawable.ic_menu_close_clear_cancel, "Вимкнути", stop).build());
         int percent = Math.max(0, Math.min(100, i.getIntExtra("percent", 100)));
         int channel = i.getIntExtra("channel", 0);
+        float gain = percent == 0 ? -60f : (float)(20 * Math.log10(percent / 100.0));
+        String stage = "створення DynamicsProcessing";
+        String first;
         try {
             if (effect == null) {
-                DynamicsProcessing.Config cfg = new DynamicsProcessing.Config.Builder(
-                    DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION, 2, false, 0, false, 0, false, 0, false).build();
-                effect = new DynamicsProcessing(0, 0, cfg);
+                release();
+                effect = new DynamicsProcessing(0, 0);
             }
-            if (!effect.hasControl()) throw new IllegalStateException("Аудіоефект зайнятий системою");
+            stage = "перевірка контролю";
+            if (!effect.hasControl()) throw new IllegalStateException("Ефект зайнятий системою");
+            stage = "читання каналів";
             int n = effect.getChannelCount();
-            if (n < 1) throw new IllegalStateException("Немає аудіоканалів");
-            float gain = percent == 0 ? -96f : (float)(20 * Math.log10(percent / 100.0));
-            effect.setInputGainAllChannelsTo(gain);
-            if (channel != 0 && n == 2) effect.setInputGainbyChannel(channel == 1 ? 1 : 0, -96f);
-            if (effect.setEnabled(true) != 0) throw new IllegalStateException("Система не дозволила ввімкнути ефект");
+            if (n < 1) throw new IllegalStateException("Немає каналів");
+            stage = "встановлення гучності";
+            try { effect.setInputGainAllChannelsTo(gain); }
+            catch (IllegalArgumentException ex) { effect.setInputGainAllChannelsTo(Math.max(-30f, gain)); }
+            stage = "баланс каналів";
+            if (channel != 0 && n == 2) {
+                try { effect.setInputGainbyChannel(channel == 1 ? 1 : 0, -60f); }
+                catch (IllegalArgumentException ex) { effect.setInputGainbyChannel(channel == 1 ? 1 : 0, -30f); }
+            }
+            stage = "увімкнення";
+            if (effect.setEnabled(true) != 0) throw new IllegalStateException("Відхилено системою");
             active = true;
-            status = "Ефект увімкнено · " + n + " канал(и)" + (channel != 0 && n != 2 ? " · баланс недоступний" : " · перевір звук");
+            status = "DynamicsProcessing · " + n + " канал(и)" + (channel != 0 && n != 2 ? " · баланс недоступний" : " · перевір звук");
+            return START_NOT_STICKY;
+        } catch (RuntimeException e) {
+            first = stage + ": " + e.getClass().getSimpleName() + " · " + e.getMessage();
+            release();
+        }
+        String second;
+        try {
+            loudness = new LoudnessEnhancer(0);
+            if (!loudness.hasControl()) throw new IllegalStateException("Немає контролю");
+            int mb = Math.round(Math.max(-30f, gain) * 100);
+            loudness.setTargetGain(mb);
+            if (Math.abs(loudness.getTargetGain() - mb) > 10) throw new IllegalStateException("Gain не прийнятий");
+            if (loudness.setEnabled(true) != 0) throw new IllegalStateException("Відхилено системою");
+            active = true;
+            status = "Резерв: LoudnessEnhancer · " + (mb / 100f) + " dB · без балансу. Перевір звук. DP: " + first;
+            return START_NOT_STICKY;
+        } catch (RuntimeException e) {
+            second = e.getClass().getSimpleName() + ": " + e.getMessage();
+            release();
+        }
+        try {
+            equalizer = new Equalizer(0, 0);
+            if (!equalizer.hasControl() || equalizer.getNumberOfBands() < 1) throw new IllegalStateException("Немає контролю або смуг");
+            short[] range = equalizer.getBandLevelRange();
+            short mb = (short)Math.max(range[0], Math.min(0, Math.round(gain * 100)));
+            for (short b = 0; b < equalizer.getNumberOfBands(); b++) equalizer.setBandLevel(b, mb);
+            if (equalizer.setEnabled(true) != 0) throw new IllegalStateException("Відхилено системою");
+            active = true;
+            status = "Резерв: Equalizer · " + (mb / 100f) + " dB на смугу · без балансу. Перевір звук. DP: " + first;
         } catch (RuntimeException e) {
             release();
-            status = "Недоступно: " + e.getClass().getSimpleName() + " · " + e.getMessage();
+            status = "Недоступно: DP " + first + " | LE " + second + " | EQ " + e.getClass().getSimpleName() + ": " + e.getMessage();
             stopSelf();
         }
         return START_NOT_STICKY;
@@ -50,6 +93,16 @@ public class VolumeService extends Service {
             try { if (effect.hasControl()) effect.setEnabled(false); } catch (RuntimeException ignored) {}
             try { effect.release(); } catch (RuntimeException ignored) {}
             effect = null;
+        }
+        if (loudness != null) {
+            try { if (loudness.hasControl()) loudness.setEnabled(false); } catch (RuntimeException ignored) {}
+            try { loudness.release(); } catch (RuntimeException ignored) {}
+            loudness = null;
+        }
+        if (equalizer != null) {
+            try { if (equalizer.hasControl()) equalizer.setEnabled(false); } catch (RuntimeException ignored) {}
+            try { equalizer.release(); } catch (RuntimeException ignored) {}
+            equalizer = null;
         }
         active = false;
     }
