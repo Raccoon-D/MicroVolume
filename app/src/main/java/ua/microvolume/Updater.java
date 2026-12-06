@@ -140,7 +140,7 @@ public final class Updater {
     }
     private static void download(Context ctx, String auth, Release r) throws Exception {
         URL url = new URL(API + "/releases/assets/" + r.asset);
-        File temp = new File(ctx.getCacheDir(), "microvolume-update.tmp");
+        File temp = new File(ctx.getCacheDir(), "microvolume-update.pending.apk");
         try {
             for (int i = 0; i < 5; i++) {
                 String host = url.getHost().toLowerCase(java.util.Locale.ROOT);
